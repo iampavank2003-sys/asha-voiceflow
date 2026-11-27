@@ -1,7 +1,7 @@
 # ASHA VoiceFlow
-- [ ] Desktop dashboard and bilingual navigation
-- [ ] Beneficiary registration, search, consent and CBAC review
-- [ ] Meeting narration, review and history
-- [ ] Persistence, safe extraction and recovery
-- [ ] Rule tests, workflow verification and judge guide
-- [ ] Worker display names and saved language preferences
+- [x] Desktop dashboard and bilingual navigation
+- [x] Beneficiary registration, search, consent and CBAC review
+- [x] Meeting narration, review and history
+- [x] Persistence, safe extraction and recovery
+- [x] Rule tests, workflow verification and judge guide
+- [x] Worker display names and saved language preferences
