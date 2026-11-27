@@ -4,3 +4,4 @@
 - [ ] Meeting narration, review and history
 - [ ] Persistence, safe extraction and recovery
 - [ ] Rule tests, workflow verification and judge guide
+- [ ] Worker display names and saved language preferences

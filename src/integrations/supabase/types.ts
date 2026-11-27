@@ -50,6 +50,24 @@ export type Database = {
         }
         Relationships: []
       }
+      profiles: {
+        Row: {
+          display_name: string
+          id: string
+          language: string
+        }
+        Insert: {
+          display_name?: string
+          id: string
+          language?: string
+        }
+        Update: {
+          display_name?: string
+          id?: string
+          language?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

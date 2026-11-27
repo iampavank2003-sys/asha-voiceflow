@@ -28,3 +28,7 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- Keep app records in each worker's private Cloud row with device draft fallback; this preserves interrupted work without exposing records across workers.
+- Run AI extraction only in authenticated server functions and keep worker review before saving; extracted health data can be uncertain.
