@@ -1,23 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router";
-
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
-export const Route = createFileRoute("/")({
-  component: Index,
-});
-
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
-  return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
-  );
-}
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { ArrowRight, CalendarDays, ClipboardList, FileText, Check, Clock3, ShieldCheck, Users, ArrowUpRight, Activity } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { AshaShell } from '@/components/asha-shell';
+import { VoiceInput } from '@/components/voice-input';
+import { useAsha } from '@/components/asha-provider';
+import community from '@/assets/asha-community.asset.json';
+export const Route=createFileRoute('/')({head:()=>({meta:[{title:'ASHA VoiceFlow — Your workspace'},{name:'description',content:'Kannada-first voice documentation for community health workers. CBAC assessments and meeting notes.'},{property:'og:title',content:'ASHA VoiceFlow — Your workspace'},{property:'og:description',content:'Kannada-first CBAC assessments and meeting documentation.'},{property:'og:type',content:'website'},{name:'twitter:card',content:'summary_large_image'}]}),component:Home});
+function Home(){const {store,text,notify}=useAsha();const nav=useNavigate();const completed=store.assessments.filter(a=>a.completed).length;const saved=store.meetings.filter(m=>m.saved);const command=(s:string)=>{const t=s.toLowerCase();if(/meeting|ಸಭೆ/.test(t))void nav({to:'/meetings'});else if(/cbac|beneficiary|ಸಿಬಿಎಸಿ/.test(t))void nav({to:'/cbac',search:{q:t.includes('search beneficiary')?s.replace(/.*search beneficiary\s*/i,''):''}});else notify('Command not recognised. Try “Open CBAC” or “Open Meeting”, or select a module below.');};return <AshaShell title="Workspace overview"><div className="heading-row"><div><div className="eyebrow">YOUR COMMUNITY. YOUR CARE.</div><h1 className="page-heading">{text('Namaskara, ASHA worker','ನಮಸ್ಕಾರ, ಆಶಾ ಕಾರ್ಯಕರ್ತೆ')} <span className="text-primary">✦</span></h1><p className="subheading">{text('A little less paperwork. A little more time for people.','ಕಡಿಮೆ ದಾಖಲಾತಿ. ಜನರಿಗಾಗಿ ಹೆಚ್ಚು ಸಮಯ.')}</p></div><div className="date-label"><CalendarDays size={15}/> Friday, 27 November 2026</div></div><VoiceInput onProcess={command}/><div className="section-heading"><h2>{text('Your workspace','ನಿಮ್ಮ ಕಾರ್ಯಸ್ಥಳ')}</h2><small>Two ways to make your day easier</small></div><div className="module-grid"><article className="module-card"><div className="module-art"><div><div className="module-number">01 / COMMUNITY HEALTH</div><h3>CBAC<br/>Assessment</h3></div><img src={community.url} alt="Community health worker with a mother and child"/></div><div className="module-body"><p>{text('Know your community’s health. Capture assessments, review risk factors, and record referrals.','ಸಮುದಾಯದ ಆರೋಗ್ಯ ಮೌಲ್ಯಮಾಪನ ಮತ್ತು ಉಲ್ಲೇಖಗಳನ್ನು ದಾಖಲಿಸಿ.')}</p><div className="module-meta"><span><ShieldCheck size={13}/>Consent-first</span><span><Activity size={13}/>Voice-assisted</span></div><Button asChild className="w-full"><LinkButton path="cbac"/></Button></div></article><article className="module-card"><div className="module-art meeting-art"><div><div className="module-number text-coral">02 / COMMUNITY CONVERSATIONS</div><h3>Meeting<br/>Documentation</h3></div><div className="meeting-visual" aria-hidden="true"><div className="paper"><FileText className="paper-icon" size={25}/><div className="paper-line"/><div className="paper-line"/><div className="paper-line short"/><div className="paper-line"/></div><div className="paper-wave"><Activity size={24}/></div></div></div><div className="module-body"><p>{text('Let your conversations become clear notes. Capture discussions, decisions, and the next steps.','ಚರ್ಚೆಗಳು, ನಿರ್ಧಾರಗಳು ಮತ್ತು ಮುಂದಿನ ಕ್ರಮಗಳನ್ನು ದಾಖಲಿಸಿ.')}</p><div className="module-meta"><span><FileText size={13}/>Structured notes</span><span><Check size={13}/>Review before saving</span></div><Button asChild variant="outline" className="w-full"><LinkButton path="meetings"/></Button></div></article></div><div className="section-heading"><h2>{text('At a glance','ಒಂದು ನೋಟದಲ್ಲಿ')}</h2><small>Synthetic demonstration records</small></div><div className="stats-grid">{[{label:'Registered beneficiaries',value:store.people.length,icon:Users,detail:'Across your community'},{label:'CBAC completed',value:completed,icon:Check,detail:'Reviewed assessments'},{label:'Assessments remaining',value:store.people.filter(p=>!store.assessments.some(a=>a.beneficiaryId===p.id&&a.completed)).length,icon:Clock3,detail:'Ready for your next visit'},{label:'Meetings documented',value:saved.length,icon:FileText,detail:'Conversations captured'}].map(s=><div className="stat" key={s.label}><div className="stat-top">{s.label}<s.icon size={17} className="text-primary"/></div><div className="stat-value">{String(s.value).padStart(2,'0')}</div><div className="stat-bottom">{s.detail}</div></div>)}</div><div className="section-heading"><h2>{text('Beneficiaries to visit','ಭೇಟಿ ನೀಡಬೇಕಾದ ಫಲಾನುಭವಿಗಳು')}</h2><Button variant="link" asChild><LinkButton path="cbac" short/></Button></div><div className="table-wrap"><table className="data-table"><thead><tr><th>Beneficiary</th><th>Age / Sex</th><th>House / Family</th><th>Assessment</th><th/></tr></thead><tbody>{store.people.slice(0,3).map(p=><tr key={p.id}><td><div className="person-cell"><div className="avatar">{p.name.slice(0,1)}</div><span className="font-medium">{p.name}</span></div></td><td>{p.age} years · {p.sex}</td><td>{p.house} / {p.family}</td><td><span className="badge warning">{store.assessments.some(a=>a.beneficiaryId===p.id&&a.completed)?'Completed':'Assessment due'}</span></td><td><Button aria-label={`Open ${p.name}`} size="icon" variant="ghost" onClick={()=>void nav({to:'/cbac',search:{q:p.name}})}><ArrowUpRight/></Button></td></tr>)}</tbody></table></div><div className="notice success flex gap-2"><ShieldCheck size={17}/><span>Every answer deserves a review. Your confirmation keeps community records accurate.</span></div></AshaShell>;}
+import { Link } from '@tanstack/react-router';
+function LinkButton({path,short=false,className}:{path:'cbac'|'meetings';short?:boolean;className?:string}){return <Link className={className} to={path==='cbac'?'/cbac':'/meetings'} search={path==='cbac'?{q:''}:{}}>{short?'View all beneficiaries':path==='cbac'?'Open CBAC Assessment':'Open Meeting Documentation'}{short?<ArrowUpRight size={14}/>:<ArrowRight size={15}/>}</Link>;}

@@ -1,0 +1,12 @@
+CREATE TABLE public.asha_records (user_id uuid PRIMARY KEY, payload jsonb NOT NULL DEFAULT '{}'::jsonb, updated_at timestamptz NOT NULL DEFAULT now());
+GRANT SELECT, INSERT, UPDATE ON public.asha_records TO authenticated;
+GRANT ALL ON public.asha_records TO service_role;
+ALTER TABLE public.asha_records ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Workers read own records" ON public.asha_records FOR SELECT TO authenticated USING (auth.uid() = user_id);
+CREATE POLICY "Workers create own records" ON public.asha_records FOR INSERT TO authenticated WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Workers update own records" ON public.asha_records FOR UPDATE TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE TABLE public.asha_ai_access (user_id uuid PRIMARY KEY, blocked boolean NOT NULL DEFAULT false, message text);
+GRANT SELECT ON public.asha_ai_access TO authenticated;
+GRANT ALL ON public.asha_ai_access TO service_role;
+ALTER TABLE public.asha_ai_access ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Worker sees own AI status" ON public.asha_ai_access FOR SELECT TO authenticated USING (auth.uid() = user_id);
