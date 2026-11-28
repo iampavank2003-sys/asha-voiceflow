@@ -5,3 +5,4 @@
 - [x] Persistence, safe extraction and recovery
 - [x] Rule tests, workflow verification and judge guide
 - [x] Worker display names and saved language preferences
+- [x] Household grouping, all-category search, stronger duplicate checks, auto Cloud save on new beneficiary

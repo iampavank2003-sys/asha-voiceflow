@@ -20,4 +20,8 @@ describe('Prototype CBAC rules',()=>{
  it('searches duplicates across the entire collection',()=>{expect(duplicates([person],{...person,name:'example'})).toHaveLength(1);});
  it('uses only six registration fields and no government IDs',()=>{expect(Object.keys(personSchema.shape)).toEqual(['name','age','sex','house','family','mobile']);});
  it('excludes prohibited symptom additions',()=>{expect(fields.some(f=>/fits|mouth ulcers|opening the mouth|changes in voice|mouth patches/i.test(f.label))).toBe(false);});
+});import { households } from '@/lib/asha';
+describe('Households',()=>{
+ it('groups people by house and family number',()=>{const g=households([person,{...person,id:'b',name:'B'},{...person,id:'c',family:'13'}]);expect(g.map(x=>x.members.length)).toEqual([2,1]);});
+ it('flags duplicates ignoring case and spacing',()=>{expect(duplicates([person],{...person,name:' example. ',house:'9',family:'1'})).toHaveLength(1);});
 });
