@@ -12,7 +12,7 @@ import { extractText } from '@/lib/extraction.functions';
 export const Route = createFileRoute('/cbac')({ head: () => ({ meta: [{ title: 'CBAC Assessment — ASHA VoiceFlow' }, { name: 'description', content: 'Voice-first CBAC assessment: beneficiary details, insurance, existing symptoms and Part A risk score.' }, { property: 'og:title', content: 'CBAC Assessment — ASHA VoiceFlow' }, { property: 'og:description', content: 'Kannada-first, voice-assisted CBAC assessment with review before saving.' }, { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary_large_image' }] }), component: Cbac });
 
 const START = /\b(cbac\s*start|start\s*cbac)\b|ಸಿಬಿಎಸಿ\s*ಪ್ರಾರಂಭ/i;
-type SaveResult = { record: CbacRecord; cloud: 'skipped' | 'saved' | 'failed'; error?: string };
+type SaveResult = { record: CbacRecord; cloud: "skipped" | "saved" | "failed"; error?: string | undefined };
 
 function Cbac() {
   const { store, update, persist, cloudSave, userId, notify, text } = useAsha();
