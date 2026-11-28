@@ -1,61 +1,187 @@
-import { z } from 'zod';
-
-export type Person = { id: string; name: string; age: number; sex: string; house: string; family: string; mobile: string };
-export type Answer = { value: string; capture: string; review: string };
-export type Assessment = { id: string; beneficiaryId: string; respondent: string; consent: boolean; answers: Record<string, Answer>; transcripts: string[]; completed: boolean; updated: string };
-export type Meeting = { id: string; title: string; date: string; venue: string; segments: string[]; notes: Record<string,string>; saved: boolean };
-export type Store = { people: Person[]; assessments: Assessment[]; meetings: Meeting[]; audit: { id: string; at: string; action: string }[] };
-export const personSchema = z.object({name:z.string().trim().min(2),age:z.coerce.number().int().min(30).max(120),sex:z.enum(['Female','Male','Other']),house:z.string().trim().min(1),family:z.string().trim().min(1),mobile:z.string().regex(/^$|^[6-9]\d{9}$/)});
-export const respondents = ['Beneficiary','Husband','Wife','Son','Daughter','Family members responding together','Other family member'];
-export const captureStatuses = ['Answered','Not answered','Not asked','Not captured','Not applicable'];
-export const reviewStatuses = ['Unreviewed','Confirmed','Corrected','Needs confirmation'];
-export type Field = { id: string; label: string; kn: string; section: string; options?: string[]; female?: boolean; number?: boolean; multiple?: boolean };
-const yesNo = ['Yes','No'];
-export const fields: Field[] = [
- {id:'tobacco',label:'Tobacco use',kn:'ತಂಬಾಕು ಬಳಕೆ',section:'A',options:['Never','Past','Sometimes','Daily']},
- {id:'alcohol',label:'Daily alcohol consumption',kn:'ಪ್ರತಿದಿನ ಮದ್ಯಪಾನ',section:'A',options:yesNo},
- {id:'waist',label:'Measured waist circumference (cm)',kn:'ಅಳತೆ ಮಾಡಿದ ಸೊಂಟ (ಸೆಂ.ಮೀ.)',section:'A',number:true},
- {id:'activity',label:'Physical activity (minutes per week)',kn:'ವಾರದ ದೈಹಿಕ ಚಟುವಟಿಕೆ (ನಿಮಿಷಗಳು)',section:'A',number:true},
- {id:'history',label:'Family history of high BP, diabetes or heart disease',kn:'ಕುಟುಂಬದಲ್ಲಿ ಬಿಪಿ, ಮಧುಮೇಹ ಅಥವಾ ಹೃದಯ ರೋಗ',section:'A',options:yesNo},
- ...[
- ['breath','Shortness of breath','ಉಸಿರಾಟದ ತೊಂದರೆ'],['cough','Cough lasting more than two weeks','ಎರಡು ವಾರಕ್ಕಿಂತ ಹೆಚ್ಚು ಕೆಮ್ಮು'],['sputum','Blood in sputum','ಕಫದಲ್ಲಿ ರಕ್ತ'],['weight','Unexplained weight loss','ಕಾರಣವಿಲ್ಲದ ತೂಕ ನಷ್ಟ'],['sweats','Night sweats','ರಾತ್ರಿ ಬೆವರು'],['tb','History of tuberculosis','ಕ್ಷಯರೋಗದ ಇತಿಹಾಸ'],['vision','Severe vision difficulty or blindness','ತೀವ್ರ ದೃಷ್ಟಿ ತೊಂದರೆ'],['skin','Persistent skin problem','ನಿರಂತರ ಚರ್ಮದ ಸಮಸ್ಯೆ'],['temperature','Difficulty detecting hot or cold','ಬಿಸಿ ಅಥವಾ ತಣ್ಣಗೆ ಗುರುತಿಸುವ ತೊಂದರೆ'],['holding','Difficulty holding objects','ವಸ್ತುಗಳನ್ನು ಹಿಡಿಯುವ ತೊಂದರೆ'],
- ].map(([id,label,kn])=>({id:id??'',label:label??'',kn:kn??'',section:'B',options:yesNo})),
- ...[['lump','Breast lump'],['nipple','Blood-stained nipple discharge'],['breast','Changes in breast shape or size'],['period','Bleeding between periods'],['menopause','Bleeding after menopause'],['intercourse','Bleeding after intercourse'],['discharge','Foul-smelling vaginal discharge']].map(([id,label])=>({id:id??'',label:label??'',kn:label??'',section:'B',options:yesNo,female:true})),
- {id:'fuel',label:'Cooking fuel',kn:'ಅಡುಗೆ ಇಂಧನ',section:'C',multiple:true,options:['Firewood','Crop residue','Cow dung cake','Coal','Kerosene','LPG','Induction / electric','Other']},
- {id:'exposure',label:'Environmental exposure',kn:'ಪರಿಸರದ ಹೊಗೆಗೆ ಒಡ್ಡಿಕೊಳ್ಳುವುದು',section:'C',multiple:true,options:['Smoke / gas / dust','Crop residue burning','Garbage / leaf burning','Heavy-smoke industry','Brick kiln','Glass industry','Mining','Stone cutting','None']},
- {id:'interest',label:'Little interest or pleasure in doing things',kn:'ಕೆಲಸಗಳಲ್ಲಿ ಆಸಕ್ತಿ ಅಥವಾ ಸಂತೋಷ ಕಡಿಮೆ',section:'D',options:['Not at all','Several days','More than half the days','Nearly every day']},
- {id:'mood',label:'Feeling down, depressed or hopeless',kn:'ದುಃಖ, ಖಿನ್ನತೆ ಅಥವಾ ನಿರಾಶೆ',section:'D',options:['Not at all','Several days','More than half the days','Nearly every day']},
- {id:'insurance',label:'Health insurance',kn:'ಆರೋಗ್ಯ ವಿಮೆ',section:'Additional',options:['Private Scheme','Government Scheme','No Scheme','Not sure']},
- {id:'scheme',label:'Insurance scheme name',kn:'ವಿಮಾ ಯೋಜನೆಯ ಹೆಸರು',section:'Additional'},
- {id:'disability',label:'Disability / support needs',kn:'ಅಂಗವೈಕಲ್ಯ / ಬೆಂಬಲ ಅಗತ್ಯಗಳು',section:'Additional',multiple:true,options:['Blindness or severe vision impairment','Mental health condition / support need','Speech or language difficulty','Mobility / physical disability','Acid-attack-related support need','Other','None reported']},
- {id:'referred',label:'Was the beneficiary referred?',kn:'ಫಲಾನುಭವಿಯನ್ನು ಉಲ್ಲೇಖಿಸಲಾಗಿದೆಯೇ?',section:'Referral',options:yesNo},
- {id:'facility',label:'Referral facility type / name',kn:'ಉಲ್ಲೇಖ ಸೌಲಭ್ಯ',section:'Referral'},
- {id:'referralDate',label:'Referral date',kn:'ಉಲ್ಲೇಖ ದಿನಾಂಕ',section:'Referral'},
- {id:'reason',label:'Referral reason',kn:'ಉಲ್ಲೇಖ ಕಾರಣ',section:'Referral'},
+// Simplified CBAC prototype: one continuous assessment record per beneficiary.
+export type SymptomState = 'Yes' | 'No' | 'Not Answered' | 'Needs Confirmation';
+export const symptomStates: SymptomState[] = ['Yes', 'No', 'Not Answered', 'Needs Confirmation'];
+export const insuranceOptions = ['Private Scheme', 'Government Scheme', 'No Scheme', 'Not Sure'];
+export const sexOptions = ['Female', 'Male', 'Other'];
+export const tobaccoOptions = ['Never', 'Past', 'Sometimes', 'Daily'];
+export const yesNo = ['Yes', 'No'];
+export type Symptom = { id: string; label: string; kn: string; female?: boolean; keys: RegExp };
+export const symptoms: Symptom[] = [
+  { id: 'breath', label: 'Shortness of breath', kn: 'ಉಸಿರಾಟದ ತೊಂದರೆ', keys: /breath|ಉಸಿರ|usiru/ },
+  { id: 'cough', label: 'Cough lasting more than two weeks', kn: 'ಎರಡು ವಾರಕ್ಕಿಂತ ಹೆಚ್ಚು ಕೆಮ್ಮು', keys: /\bcough(?!ing (?:up )?blood)|ಕೆಮ್ಮು|kemmu/ },
+  { id: 'sputum', label: 'Blood in sputum', kn: 'ಕಫದಲ್ಲಿ ರಕ್ತ', keys: /sputum|phlegm|ಕಫ|kapha|coughing (?:up )?blood/ },
+  { id: 'weight', label: 'Unexplained weight loss', kn: 'ಕಾರಣವಿಲ್ಲದ ತೂಕ ನಷ್ಟ', keys: /weight loss|losing weight|lost weight|ತೂಕ/ },
+  { id: 'sweats', label: 'Night sweats', kn: 'ರಾತ್ರಿ ಬೆವರು', keys: /night sweat|sweat\w* at night|ರಾತ್ರಿ ಬೆವರು/ },
+  { id: 'tb', label: 'History of tuberculosis', kn: 'ಕ್ಷಯರೋಗದ ಇತಿಹಾಸ', keys: /tuberculosis|\btb\b|ಕ್ಷಯ/ },
+  { id: 'skin', label: 'Persistent skin problems', kn: 'ನಿರಂತರ ಚರ್ಮದ ಸಮಸ್ಯೆ', keys: /skin|ಚರ್ಮ/ },
+  { id: 'vision', label: 'Severe vision difficulty', kn: 'ತೀವ್ರ ದೃಷ್ಟಿ ತೊಂದರೆ', keys: /vision|eyesight|cannot see|blind|ದೃಷ್ಟಿ/ },
+  { id: 'temperature', label: 'Difficulty detecting hot or cold', kn: 'ಬಿಸಿ ಅಥವಾ ತಣ್ಣಗೆ ಗುರುತಿಸುವ ತೊಂದರೆ', keys: /hot or cold|hot and cold|heat or cold|ಬಿಸಿ/ },
+  { id: 'holding', label: 'Difficulty holding objects', kn: 'ವಸ್ತುಗಳನ್ನು ಹಿಡಿಯುವ ತೊಂದರೆ', keys: /holding|hold objects|hold things|grip|ಹಿಡಿ/ },
+  { id: 'lump', label: 'Breast lump', kn: 'ಸ್ತನದಲ್ಲಿ ಗಡ್ಡೆ', female: true, keys: /breast lump|lump in (?:the |her )?breast/ },
+  { id: 'nipple', label: 'Blood-stained nipple discharge', kn: 'ಮೊಲೆತೊಟ್ಟಿನಿಂದ ರಕ್ತಸ್ರಾವ', female: true, keys: /nipple/ },
+  { id: 'breast', label: 'Changes in breast shape or size', kn: 'ಸ್ತನದ ಆಕಾರ ಅಥವಾ ಗಾತ್ರದಲ್ಲಿ ಬದಲಾವಣೆ', female: true, keys: /breast (?:shape|size)|(?:shape|size) of (?:the |her )?breast/ },
+  { id: 'period', label: 'Bleeding between periods', kn: 'ಮುಟ್ಟಿನ ನಡುವೆ ರಕ್ತಸ್ರಾವ', female: true, keys: /between periods/ },
+  { id: 'menopause', label: 'Bleeding after menopause', kn: 'ಋತುಬಂಧದ ನಂತರ ರಕ್ತಸ್ರಾವ', female: true, keys: /after menopause/ },
+  { id: 'intercourse', label: 'Bleeding after intercourse', kn: 'ಸಂಭೋಗದ ನಂತರ ರಕ್ತಸ್ರಾವ', female: true, keys: /after intercourse/ },
+  { id: 'discharge', label: 'Foul-smelling vaginal discharge', kn: 'ದುರ್ವಾಸನೆಯ ಯೋನಿ ಸ್ರಾವ', female: true, keys: /vaginal discharge|foul.smelling discharge/ },
 ];
-export function applicable(f:Field,p:Person,a:Record<string,Answer>) { if(f.female && p.sex!=='Female')return false; if(f.id==='scheme')return ['Private Scheme','Government Scheme'].includes(a['insurance']?.value??''); if(['facility','referralDate','reason'].includes(f.id))return a['referred']?.value==='Yes';return true; }
-export function riskScore(p:Person,a:Record<string,Answer>) {
- const v=(k:string)=>a[k]?.value;
- const age=p.age>=60?3:p.age>=50?2:p.age>=40?1:0;
- const tobacco=v('tobacco')==='Daily'?2:['Past','Sometimes'].includes(v('tobacco')??'')?1:0;
- const waist=Number(v('waist')); const boundary=p.sex==='Female'?80:90;
- const waistScore=p.sex==='Other'||!v('waist')?0:waist>boundary+10?2:waist>boundary?1:0;
- const factors={age,tobacco,alcohol:v('alcohol')==='Yes'?1:0,waist:waistScore,activity:v('activity') && Number(v('activity'))<150?1:0,history:v('history')==='Yes'?2:0};
- return {score:Object.values(factors).reduce((x,y)=>x+y,0),factors,complete:['tobacco','alcohol','waist','activity','history'].every(k=>Boolean(v(k))) && p.sex!=='Other'};
+export const partAKeys = ['tobacco', 'alcohol', 'waist', 'activity', 'history'] as const;
+export const labels: Record<string, string> = {
+  name: 'Beneficiary name', age: 'Age', sex: 'Sex', phone: 'Phone number', insurance: 'Health insurance', scheme: 'Scheme name',
+  tobacco: 'Tobacco use', alcohol: 'Daily alcohol consumption', waist: 'Waist circumference (cm, measured manually)',
+  activity: 'Physical activity (minutes per week)', history: 'Family history of high BP, diabetes or heart disease (parents/siblings)',
+  ...Object.fromEntries(symptoms.map(s => [s.id, s.label])),
+};
+export type CbacRecord = { id: string; recordId: string | null; status: 'draft' | 'saved'; values: Record<string, string>; flags: string[]; transcripts: string[]; created: string; updated: string; savedAt: string | null };
+export type Store = { version: 2; draft: CbacRecord | null; assessments: CbacRecord[] };
+export const emptyStore = (): Store => ({ version: 2, draft: null, assessments: [] });
+export function isStore(x: unknown): x is Store { if (!x || typeof x !== 'object') return false; const s = x as Record<string, unknown>; return s['version'] === 2 && Array.isArray(s['assessments']); }
+export function newRecord(now = new Date()): CbacRecord { return { id: crypto.randomUUID(), recordId: null, status: 'draft', values: {}, flags: [], transcripts: [], created: now.toISOString(), updated: now.toISOString(), savedAt: null }; }
+export function makeRecordId(now = new Date()) { const d = now.toISOString().slice(0, 10).replace(/-/g, ''); const r = Array.from(crypto.getRandomValues(new Uint8Array(3))).map(b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join(''); return `CBAC-${d}-${r}`; }
+
+export const normalisePhone = (s: string) => { let d = s.replace(/\D/g, ''); if (d.length === 12 && d.startsWith('91')) d = d.slice(2); if (d.length === 11 && d.startsWith('0')) d = d.slice(1); return d; };
+export const validPhone = (s: string) => /^[6-9]\d{9}$/.test(normalisePhone(s));
+export const isFemale = (v: Record<string, string>) => v['sex'] === 'Female';
+export const applicableSymptoms = (v: Record<string, string>) => symptoms.filter(s => !s.female || isFemale(v));
+export const symptomValue = (v: Record<string, string>, id: string): SymptomState => (symptomStates as string[]).includes(v[id] ?? '') ? v[id] as SymptomState : 'Not Answered';
+
+// Prototype Part A scoring. A factor is null when it cannot yet be scored; null is never treated as 0 risk.
+export function riskScore(v: Record<string, string>) {
+  const num = (k: string) => { const s = (v[k] ?? '').trim(); if (!s) return null; const n = Number(s); return Number.isFinite(n) ? n : null; };
+  const age = num('age'); const waist = num('waist'); const activity = num('activity');
+  const boundary = v['sex'] === 'Female' ? 80 : v['sex'] === 'Male' ? 90 : null;
+  const factors: Record<string, number | null> = {
+    age: age === null || age < 30 ? null : age >= 60 ? 3 : age >= 50 ? 2 : age >= 40 ? 1 : 0,
+    tobacco: v['tobacco'] === 'Daily' ? 2 : v['tobacco'] === 'Past' || v['tobacco'] === 'Sometimes' ? 1 : v['tobacco'] === 'Never' ? 0 : null,
+    alcohol: v['alcohol'] === 'Yes' ? 1 : v['alcohol'] === 'No' ? 0 : null,
+    waist: waist === null || boundary === null || !validWaist(waist) ? null : waist > boundary + 10 ? 2 : waist > boundary ? 1 : 0,
+    activity: activity === null || !validActivity(activity) ? null : activity < 150 ? 1 : 0,
+    history: v['history'] === 'Yes' ? 2 : v['history'] === 'No' ? 0 : null,
+  };
+  const scored = Object.values(factors).filter((x): x is number => x !== null);
+  return { factors, score: scored.reduce((a, b) => a + b, 0), complete: scored.length === 6, max: 11 };
 }
-export function phqScore(a:Record<string,Answer>) { const opts=['Not at all','Several days','More than half the days','Nearly every day']; const x=opts.indexOf(a['interest']?.value??'');const y=opts.indexOf(a['mood']?.value??'');return x<0||y<0?null:x+y; }
-export function missingAnswers(p:Person,a:Record<string,Answer>) {return fields.filter(f=>applicable(f,p,a) && !['facility','referralDate','reason'].includes(f.id) && (!a[f.id]?.value || !['Confirmed','Corrected'].includes(a[f.id]?.review??'') || a[f.id]?.capture!=='Answered'));}
-export function validNumber(id:string,value:string) {const n=Number(value); return value!=='' && Number.isFinite(n) && (id==='waist'?n>=40&&n<=200:n>=0&&n<=10080);}
-export function exclusiveSelection(current:string,value:string) {const none=['None','None reported'];const set=current.split('|').filter(Boolean);if(none.includes(value))return value;if(set.includes(value))return set.filter(x=>x!==value).join('|');return [...set.filter(x=>!none.includes(x)),value].join('|');}
-export function duplicates(people:Person[],p:Omit<Person,'id'>) {return people.filter(x=>normName(x.name)===normName(p.name) || Boolean(p.mobile&&x.mobile===p.mobile) || (x.house.trim().toLowerCase()===p.house.trim().toLowerCase()&&x.family.trim().toLowerCase()===p.family.trim().toLowerCase()&&x.age===p.age&&x.sex===p.sex));}
-export function recommendations(a:Record<string,Answer>) {const positive=fields.filter(f=>f.section==='B'&&a[f.id]?.value==='Yes');return positive.length?['Discuss positive symptoms with the primary health centre for clinical evaluation.','Blood in sputum or severe breathlessness warrants prompt medical assessment.']:['Continue routine screening and discuss healthy activity and tobacco avoidance.'];}
-export function demoExtract(text:string):Record<string,string> {
- const t=text.toLowerCase();const out:Record<string,string>={};
- if(/tobacco|ತಂಬಾಕು/.test(t)) {if(/never|no tobacco|does not use tobacco|ತಂಬಾಕು.*ಇಲ್ಲ/.test(t))out['tobacco']='Never';else if(/sometimes|ಕೆಲವೊಮ್ಮೆ/.test(t))out['tobacco']='Sometimes';else if(/daily|ಪ್ರತಿದಿನ/.test(t))out['tobacco']='Daily';else if(/past|previous/.test(t))out['tobacco']='Past';}
- if(/no daily alcohol|does not drink|ಮದ್ಯ.*ಇಲ್ಲ/.test(t))out['alcohol']='No';else if(/drinks alcohol daily/.test(t))out['alcohol']='Yes';
- const activity=t.match(/(\d+)\s*minutes (?:per |a )?week/);if(activity?.[1])out['activity']=activity[1];
- if(/no family history/.test(t))out['history']='No';else if(/family history of (?:diabetes|high bp|heart)/.test(t))out['history']='Yes';
- return out;
+export const validWaist = (n: number) => n >= 40 && n <= 200;
+export const validActivity = (n: number) => n >= 0 && n <= 10080;
+
+export type Issue = { key: string; question: string; blocking: boolean };
+export function issues(rec: Pick<CbacRecord, 'values' | 'flags'>): Issue[] {
+  const v = rec.values; const out: Issue[] = []; const has = (k: string) => Boolean((v[k] ?? '').trim());
+  const need = (k: string, q: string) => { if (!has(k)) out.push({ key: k, question: q, blocking: true }); };
+  need('name', "What is the beneficiary's name?");
+  if (!has('age')) out.push({ key: 'age', question: "What is the beneficiary's age?", blocking: true });
+  else { const a = Number(v['age']); if (!Number.isInteger(a) || a < 30 || a > 120) out.push({ key: 'age', question: `Age "${v['age']}" is not valid. CBAC applies to people aged 30–120; please correct it.`, blocking: true }); }
+  need('sex', 'Is the beneficiary female, male or other?');
+  if (!has('phone')) out.push({ key: 'phone', question: 'What is the phone number?', blocking: true });
+  else if (!validPhone(v['phone'] ?? '')) out.push({ key: 'phone', question: `Phone number "${v['phone']}" is not a valid 10-digit mobile number. Please correct it.`, blocking: true });
+  need('insurance', 'Does the beneficiary have a private scheme, a government scheme, no scheme, or are they not sure?');
+  if ((v['insurance'] === 'Private Scheme' || v['insurance'] === 'Government Scheme') && !has('scheme')) out.push({ key: 'scheme', question: 'What is the name of the insurance scheme?', blocking: true });
+  need('tobacco', 'Does the beneficiary use tobacco: never, in the past, sometimes or daily?');
+  need('alcohol', 'Does the beneficiary consume alcohol daily?');
+  if (!has('waist')) out.push({ key: 'waist', question: 'Measure the waist with a tape and enter it in centimetres.', blocking: true });
+  else if (!validWaist(Number(v['waist']))) out.push({ key: 'waist', question: `Waist "${v['waist']}" cm is outside 40–200 cm. Please re-measure.`, blocking: true });
+  if (!has('activity')) out.push({ key: 'activity', question: 'How many minutes of physical activity does the beneficiary do per week?', blocking: true });
+  else if (!validActivity(Number(v['activity']))) out.push({ key: 'activity', question: `Activity "${v['activity']}" minutes per week is not valid. Please correct it.`, blocking: true });
+  need('history', 'Do parents or siblings have high BP, diabetes or heart disease?');
+  if (v['sex'] === 'Other') out.push({ key: 'waist', question: 'Waist score uses female or male thresholds, so it is not scored for "Other". The total is incomplete.', blocking: false });
+  for (const k of rec.flags) out.push({ key: k, question: `Please confirm ${labels[k] ?? k}: the narration was unclear.`, blocking: true });
+  for (const s of applicableSymptoms(v)) { const st = symptomValue(v, s.id); if (st === 'Needs Confirmation') out.push({ key: s.id, question: `Please confirm whether the beneficiary has: ${s.label}.`, blocking: true }); else if (st === 'Not Answered') out.push({ key: s.id, question: `${s.label} — not answered.`, blocking: false }); }
+  return out;
 }
-export function seedStore():Store {return {people:[{id:'demo-1',name:'Lakshmi R.',age:42,sex:'Female',house:'25',family:'F-012',mobile:''},{id:'demo-2',name:'Savitha M.',age:35,sex:'Female',house:'18',family:'F-008',mobile:''},{id:'demo-3',name:'Ramesh K.',age:56,sex:'Male',house:'32',family:'F-016',mobile:''},{id:'demo-4',name:'Manjula S.',age:61,sex:'Female',house:'14',family:'F-006',mobile:''},{id:'demo-5',name:'Geetha P.',age:48,sex:'Female',house:'25',family:'F-012',mobile:''}],assessments:[],meetings:[],audit:[]};}export const normName=(s:string)=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
-export function households(people:Person[]) {const map=new Map<string,{house:string;family:string;members:Person[]}>();for(const p of people){const k=`${p.house.trim().toLowerCase()}|${p.family.trim().toLowerCase()}`;const g=map.get(k)??{house:p.house,family:p.family,members:[]};g.members.push(p);map.set(k,g);}return [...map.values()].sort((a,b)=>a.house.localeCompare(b.house,undefined,{numeric:true})||a.family.localeCompare(b.family));}
+export const canSave = (rec: Pick<CbacRecord, 'values' | 'flags'>) => issues(rec).every(i => !i.blocking);
+
+// Deterministic demonstration extraction (used when not signed in). It only sets what is explicitly said.
+export type Extraction = { values: Record<string, string>; uncertain: string[]; notes: string[] };
+const NEG = /\b(no|not|never|denies|denied|without|none|nil)\b|n't|\billa\b|ಇಲ್ಲ/;
+const NUMS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+function coughLongEnough(c: string): boolean | null {
+  const m = c.match(/(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s*(weeks?|vaara|ವಾರ|months?|tingalu|ತಿಂಗಳು)/);
+  if (!m) return null; const n = NUMS[m[1] ?? ''] ?? Number(m[1]); const unit = m[2] ?? '';
+  if (/month|tingalu|ತಿಂಗಳು/.test(unit)) return true;
+  if (n > 2) return true; if (n === 2 && /more than|over|above|longer than/.test(c)) return true; return null;
+}
+export function demoExtract(text: string): Extraction {
+  const values: Record<string, string> = {}; const uncertain: string[] = []; const notes: string[] = [];
+  const t = text.toLowerCase();
+  const clauses = t.split(/[.;,\n]|\bbut\b|\band (?=she|he|they|does|do|is|has|have|her|his|reports|consumes|drinks|smokes|chews|walks|uses)/).map(s => s.trim()).filter(Boolean);
+  // Beneficiary
+  const nm = text.match(/(?:beneficiary(?:'s)?\s+(?:name|hesaru)(?:\s+is)?|beneficiary|\bname(?:\s+is)?|hesaru|ಹೆಸರು)\s*[:\-]?\s*([A-Za-z\u0C80-\u0CFF][A-Za-z\u0C80-\u0CFF.']*(?:\s+[A-Z][A-Za-z.']*)?)/i);
+  if (nm?.[1]) { const stop = /^(age|female|male|phone|years?|vayassu|is|has|she|he)$/i; const parts = nm[1].split(/\s+/).filter(w => !stop.test(w)); if (parts.length) values['name'] = parts.join(' '); }
+  const ag = t.match(/(?:\bage|vayassu|ವಯಸ್ಸು)\s*(?:is\s*)?[:\-]?\s*(\d{1,3})|(\d{1,3})\s*(?:years?|yrs|varsha|ವರ್ಷ)/);
+  const age = ag?.[1] ?? ag?.[2]; if (age) values['age'] = age;
+  const f = /\b(female|woman|lady|mahile|hennu)\b|ಮಹಿಳೆ|ಹೆಣ್ಣು/.test(t); const m = /\b(male|man|purusha|gandu)\b|ಪುರುಷ|ಗಂಡು/.test(t);
+  if (f && m) uncertain.push('sex'); else if (f) values['sex'] = 'Female'; else if (m) values['sex'] = 'Male';
+  const ph = t.match(/(?:phone|mobile|number|contact|ಫೋನ್|ಮೊಬೈಲ್)\D{0,15}?(\+?\d[\d\s-]{2,16}\d)/);
+  if (ph?.[1]) values['phone'] = normalisePhone(ph[1]);
+  // Insurance
+  for (const c of clauses) {
+    if (!/insurance|scheme|vime|ವಿಮೆ|yojane|ಯೋಜನೆ|ayushman|pm-?jay|arogya karnataka|yeshasvini/.test(c)) continue;
+    if (/not sure|don't know|do not know|unsure|gottilla|ಗೊತ್ತಿಲ್ಲ/.test(c)) values['insurance'] = 'Not Sure';
+    else if (NEG.test(c)) values['insurance'] = 'No Scheme';
+    else if (/government|govt|sarkari|ಸರ್ಕಾರ|ayushman|pm-?jay|arogya karnataka/.test(c)) values['insurance'] = 'Government Scheme';
+    else if (/private|khasagi|ಖಾಸಗಿ|yeshasvini/.test(c)) values['insurance'] = 'Private Scheme';
+    else uncertain.push('insurance');
+  }
+  const known = text.match(/ayushman bharat(?: arogya karnataka)?|pm-?jay|arogya karnataka|yeshasvini|\besi\b|\bcghs\b/i);
+  const named = text.match(/(?:scheme|card)\s+(?:name\s+(?:is\s+)?|called\s+|named\s+)([A-Za-z][A-Za-z ]{1,40}?)(?=[,.;]|$)/i);
+  if (known) values['scheme'] = known[0].replace(/\b\w/g, x => x.toUpperCase()); else if (named?.[1]) values['scheme'] = named[1].trim();
+  // Part A (waist is never extracted)
+  for (const c of clauses) {
+    if (/tobacco|smok|beedi|bidi|cigarette|gutka|gutkha|ತಂಬಾಕು|hogesoppu/.test(c)) {
+      const daily = /daily|every day|pratidina|ಪ್ರತಿದಿನ/.test(c);
+      if (/\bpast\b|previously|used to|quit|stopped|former/.test(c)) values['tobacco'] = 'Past';
+      else if (NEG.test(c) && daily) uncertain.push('tobacco');
+      else if (NEG.test(c)) values['tobacco'] = 'Never';
+      else if (daily) values['tobacco'] = 'Daily';
+      else if (/sometimes|occasionally|kelavomme|ಕೆಲವೊಮ್ಮೆ/.test(c)) values['tobacco'] = 'Sometimes';
+      else uncertain.push('tobacco');
+    }
+    if (/alcohol|liquor|drink|madya|ಮದ್ಯ|sharaab/.test(c)) {
+      if (NEG.test(c)) values['alcohol'] = 'No'; else if (/daily|every day|pratidina|ಪ್ರತಿದಿನ/.test(c)) values['alcohol'] = 'Yes'; else uncertain.push('alcohol');
+    }
+    const cond = /\bbp\b|blood pressure|hypertension|diabetes|sugar|heart|ಬಿಪಿ|ಮಧುಮೇಹ|ಹೃದಯ/.test(c);
+    if (/family history|ಕುಟುಂಬ/.test(c) || (/\b(parents?|father|mother|brother|sister|siblings?)\b|appa|amma/.test(c) && cond)) {
+      if (NEG.test(c)) values['history'] = 'No'; else if (cond) values['history'] = 'Yes'; else uncertain.push('history');
+    }
+    if (/walk|exercise|activity|yoga|physical|minutes|nimisha/.test(c)) {
+      const mins = c.match(/(\d+)\s*(?:minutes|mins|nimisha|ನಿಮಿಷ)/);
+      if (mins?.[1] && !/less than|more than|about|around/.test(c)) { const n = Number(mins[1]); if (/week|vaara|ವಾರ/.test(c)) values['activity'] = String(n); else if (/daily|every day|a day|per day|pratidina|ಪ್ರತಿದಿನ/.test(c)) values['activity'] = String(n * 7); else uncertain.push('activity'); }
+      else uncertain.push('activity');
+    }
+    if (/waist|ಸೊಂಟ/.test(c)) notes.push('Waist was mentioned but is never taken from narration. Measure and enter it manually.');
+    // Symptoms
+    for (const s of symptoms) {
+      if (!s.keys.test(c)) continue;
+      if (NEG.test(c)) values[s.id] = 'No';
+      else if (s.id === 'cough') { const ok = coughLongEnough(c); values[s.id] = ok ? 'Yes' : 'Needs Confirmation'; if (!ok) notes.push('Cough was mentioned without a duration of more than two weeks. Please confirm.'); }
+      else values[s.id] = 'Yes';
+    }
+  }
+  for (const k of uncertain) delete values[k];
+  return { values, uncertain: [...new Set(uncertain)], notes: [...new Set(notes)] };
+}
+
+const enumFields: Record<string, string[]> = { sex: sexOptions, insurance: insuranceOptions, tobacco: tobaccoOptions, alcohol: yesNo, history: yesNo };
+// Converts raw AI {id,value} pairs into a safe Extraction; unknown ids are dropped and invalid values become uncertain.
+export function fromAi(list: { id: string; value: string }[]): Extraction {
+  const values: Record<string, string> = {}; const uncertain: string[] = [];
+  for (const { id, value } of list) {
+    const v = value.trim(); if (!v || id === 'waist' || !(id in labels)) continue;
+    if (/^uncertain$/i.test(v)) { uncertain.push(id); continue; }
+    if (symptoms.some(s => s.id === id)) { values[id] = v === 'Yes' || v === 'No' ? v : 'Needs Confirmation'; continue; }
+    const opts = enumFields[id]; if (opts) { const hit = opts.find(o => o.toLowerCase() === v.toLowerCase()); if (hit) values[id] = hit; else uncertain.push(id); continue; }
+    values[id] = id === 'phone' ? normalisePhone(v) : v;
+  }
+  return { values, uncertain, notes: [] };
+}
+export function applyExtraction(rec: CbacRecord, ex: Extraction, transcript: string): CbacRecord {
+  const values = { ...rec.values, ...ex.values }; let flags = rec.flags.filter(k => !(k in ex.values));
+  for (const k of ex.uncertain) { if (symptoms.some(s => s.id === k)) values[k] = 'Needs Confirmation'; else if (!flags.includes(k)) flags = [...flags, k]; }
+  return { ...rec, values, flags, transcripts: [...rec.transcripts, transcript], updated: new Date().toISOString() };
+}
+export const setValue = (rec: CbacRecord, k: string, v: string): CbacRecord => ({ ...rec, values: { ...rec.values, [k]: v }, flags: rec.flags.filter(x => x !== k), updated: new Date().toISOString() });
+export const aiFieldList = () => [
+  'name: beneficiary name', 'age: number in years', 'sex: Female, Male or Other', 'phone: digits only', 'insurance: Private Scheme, Government Scheme, No Scheme or Not Sure', 'scheme: scheme name if stated',
+  'tobacco: Never, Past, Sometimes or Daily', 'alcohol: Yes only if alcohol is consumed daily, No if not daily', 'activity: total minutes per week as a number', 'history: Yes or No for high BP, diabetes or heart disease in parents or siblings',
+  ...symptoms.map(s => `${s.id}: ${s.label} — Yes or No${s.id === 'cough' ? ' (Yes only if duration over two weeks is stated, otherwise UNCERTAIN)' : ''}`),
+].join('\n');

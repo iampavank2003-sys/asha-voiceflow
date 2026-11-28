@@ -1,35 +1,169 @@
-import { createFileRoute } from '@tanstack/react-router';
-import { useState } from 'react';
+import { createFileRoute, Link } from '@tanstack/react-router';
+import { useState, type ReactNode } from 'react';
 import { useServerFn } from '@tanstack/react-start';
-import { ArrowLeft, ArrowRight, Check, ClipboardList, Plus, Search, Save, ShieldCheck, Users, AlertTriangle, Send, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, ClipboardList, Eye, Save, ShieldCheck, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { AshaShell } from '@/components/asha-shell';
 import { VoiceInput } from '@/components/voice-input';
 import { useAsha } from '@/components/asha-provider';
-import { fields, applicable, respondents, personSchema, duplicates, households, riskScore, phqScore, missingAnswers, captureStatuses, validNumber, exclusiveSelection, demoExtract, recommendations, type Person, type Assessment, type Answer } from '@/lib/asha';
+import { applicableSymptoms, applyExtraction, canSave, demoExtract, fromAi, insuranceOptions, issues, labels, makeRecordId, newRecord, riskScore, setValue, sexOptions, symptomStates, symptomValue, tobaccoOptions, yesNo, type CbacRecord, type Extraction } from '@/lib/asha';
 import { extractText } from '@/lib/extraction.functions';
-export const Route=createFileRoute('/cbac')({validateSearch:(s:Record<string,unknown>)=>({q:typeof s['q']==='string'?s['q']:''}),head:()=>({meta:[{title:'CBAC Assessment — ASHA VoiceFlow'},{name:'description',content:'Select a beneficiary, obtain consent, capture and review community health screening answers.'},{property:'og:title',content:'CBAC Assessment — ASHA VoiceFlow'},{property:'og:description',content:'Consent-first, voice-assisted community health assessment.'},{property:'og:type',content:'website'},{name:'twitter:card',content:'summary_large_image'}]}),component:Cbac});
-const blank={name:'',age:30,sex:'Female',house:'',family:'',mobile:''};
-function Cbac(){const {store,update,text,notify,userId,cloudSave}=useAsha();const {q}=Route.useSearch();const [query,setQuery]=useState(q);const [category,setCategory]=useState('Remaining');const [selected,setSelected]=useState<Person|null>(null);const [phase,setPhase]=useState<'list'|'confirm'|'consent'|'interview'|'review'>('list');const [respondent,setRespondent]=useState('Beneficiary');const [consent,setConsent]=useState(false);const [assessmentId,setAssessmentId]=useState('');const [section,setSection]=useState('A');const [registration,setRegistration]=useState(false);const [form,setForm]=useState(blank);const [preview,setPreview]=useState(false);const [duplicateOk,setDuplicateOk]=useState(false);const [grouped,setGrouped]=useState(false);const [busy,setBusy]=useState(false);const [finalConfirmed,setFinalConfirmed]=useState(false);const extract=useServerFn(extractText);
- const assessment=store.assessments.find(a=>a.id===assessmentId);const answers=assessment?.answers??{};
- const completed=(p:Person)=>store.assessments.some(a=>a.beneficiaryId===p.id&&a.completed);
- const high=(p:Person)=>store.assessments.some(a=>a.beneficiaryId===p.id&&riskScore(p,a.answers).score>=4);
- const referred=(p:Person)=>store.assessments.some(a=>a.beneficiaryId===p.id&&a.answers['referred']?.value==='Yes');
- const filter=(p:Person,cat:string)=>cat==='Completed'?completed(p):cat==='Remaining'?!completed(p):cat==='High-Risk'?high(p):referred(p);
- const people=store.people.filter(p=>(query.trim()?true:filter(p,category))&&[p.name,p.house,p.family,p.mobile].some(v=>v.toLowerCase().includes(query.toLowerCase())));
- const change=(fn:(a:Assessment)=>Assessment)=>{update(s=>({...s,assessments:s.assessments.map(a=>a.id===assessmentId?{...fn(a),updated:new Date().toISOString()}:a)}));};
- const setAnswer=(id:string,value:string,review='Corrected',capture='Answered')=>{if(['waist','activity'].includes(id)&&value&&!validNumber(id,value)){notify(id==='waist'?'Enter a measured waist from 40 to 200 cm.':'Enter valid activity minutes from 0 to 10080.');return;}change(a=>({...a,completed:false,answers:{...a.answers,[id]:{value,review,capture}}}));};
- const selectPerson=(p:Person)=>{setSelected(p);setRespondent('Beneficiary');setConsent(false);setPhase('confirm');};
- const start=()=>{if(!selected||!consent)return;const old=store.assessments.find(a=>a.beneficiaryId===selected.id&&!a.completed);const id=old?.id??crypto.randomUUID();setAssessmentId(id);if(!old)update(s=>({...s,assessments:[...s.assessments,{id,beneficiaryId:selected.id,respondent,consent:true,answers:{},transcripts:[],completed:false,updated:new Date().toISOString()}]}));else update(s=>({...s,assessments:s.assessments.map(a=>a.id===id?{...a,respondent,consent:true}:a)}));setPhase('interview');};
- const process=async(s:string)=>{if(/correct.*tobacco/i.test(s)){setSection('A');notify('Choose the corrected tobacco answer and confirm it.');return;}const relation=respondents.find(r=>r!=='Beneficiary'&&s.toLowerCase().includes(r.toLowerCase()));if(relation){setRespondent(relation);change(a=>({...a,respondent:relation}));}
- setBusy(true);try{let values:{id:string;value:string}[];if(userId){const result=await extract({data:{text:s,kind:'cbac'}});if(result.error){notify(result.error);return;}values=result.values;}else values=Object.entries(demoExtract(s)).map(([id,value])=>({id,value}));
- change(a=>{const next={...a.answers};for(const v of values){const f=fields.find(f=>f.id===v.id);if(!f||f.id==='waist'||!selected||!applicable(f,selected,next))continue;const valid=v.value!=='UNCERTAIN'&&(!f.options||v.value.split('|').every(x=>f.options?.includes(x)))&&(!f.number||validNumber(f.id,v.value));const conflict=Boolean(next[v.id]?.value&&next[v.id]?.value!==v.value);next[v.id]={value:valid?v.value:'',capture:valid?'Answered':'Not captured',review:conflict||!valid?'Needs confirmation':'Unreviewed'};}return {...a,completed:false,transcripts:[...a.transcripts,s],answers:next};});notify(values.length?'Answers extracted. Review and confirm each value; unclear or changed answers need confirmation.':'No supported answers captured. Please repeat or enter answers manually.');}catch{notify('Processing failed. Your draft remains available. Please retry or use manual entry.');}finally{setBusy(false);}};
- const create=()=>{const parsed=personSchema.safeParse(form);if(!parsed.success){notify(parsed.error.issues.map(i=>`${i.path.join(' ')}: ${i.message}`).join('; '));return;}if(!preview){setPreview(true);return;}const matches=duplicates(store.people,parsed.data);if(matches.length&&!duplicateOk){notify('Review possible duplicate records and confirm this is a different person.');return;}const person={...parsed.data,id:crypto.randomUUID()};update(s=>({...s,people:[...s.people,person]}));setRegistration(false);setPreview(false);setForm(blank);setDuplicateOk(false);notify('Beneficiary created locally. Select and confirm the person before the interview.');setCategory('Remaining');setQuery(person.name);setTimeout(()=>void cloudSave(),0);};
- const score=selected?riskScore(selected,answers):null;const missing=selected?missingAnswers(selected,answers):[];
- const save=async(complete:boolean)=>{if(complete&&(!finalConfirmed||missing.length)){notify(`Confirm the final review and ${missing.length} missing or unconfirmed answers before completion.`);return;}change(a=>({...a,completed:complete}));setTimeout(()=>void cloudSave(),0);notify(complete?'Assessment completed and saved on this device.':'Incomplete draft saved on this device.');setPhase('list');setSelected(null);};
- return <AshaShell title="CBAC Assessment"><div className="heading-row"><div><div className="eyebrow">COMMUNITY HEALTH SCREENING</div><h1 className="page-heading">{text('CBAC Assessment','ಸಿಬಿಎಸಿ ಮೌಲ್ಯಮಾಪನ')}</h1><p className="subheading">{text('A careful conversation. A clearer picture of health.','ಆರೋಗ್ಯದ ಬಗ್ಗೆ ಕಾಳಜಿಯ ಸಂಭಾಷಣೆ.')}</p></div>{phase==='list'?<Button onClick={()=>{setRegistration(true);setPreview(false);}}><Plus/>New beneficiary</Button>:<Button variant="outline" onClick={()=>{setPhase('list');setSelected(null);}}><ArrowLeft/> Beneficiaries</Button>}</div>
- {phase==='list'&&<><div className="stats-grid">{[{name:'Completed',label:'CBAC Completed Beneficiaries',icon:Check},{name:'Remaining',label:'CBAC Remaining Beneficiaries',icon:Users},{name:'High-Risk',label:'High-Risk Beneficiaries',icon:AlertTriangle},{name:'Referred',label:'Referred Beneficiaries',icon:Send}].map(c=><Button variant="ghost" className={`stat h-auto whitespace-normal ${category===c.name?'border-primary bg-secondary':''}`} key={c.name} onClick={()=>{setCategory(c.name);setQuery('');}}><div className="stat-top"><span>{c.label}</span><c.icon size={16}/></div><div className="stat-value">{store.people.filter(p=>filter(p,c.name)).length}</div><div className="stat-bottom">View beneficiaries <ArrowRight size={12} className="inline"/></div></Button>)}</div><div className="toolbar"><Search size={18} className="text-muted-foreground"/><input aria-label="Search beneficiaries" className="search-input" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search name, house, family or mobile number"/><span className="text-xs text-muted-foreground ml-auto">{people.length} beneficiaries · {query.trim()?'all categories':category}</span><Button size="sm" variant={grouped?'default':'outline'} onClick={()=>setGrouped(g=>!g)}><Users/>{grouped?'Show list':'Group by household'}</Button></div>{grouped&&people.length>0&&<div className="stack mb-4">{households(people).map(h=><div className="panel" key={h.house+'|'+h.family}><h2>House {h.house} · Family {h.family} <span className="badge">{h.members.length} member{h.members.length>1?'s':''}</span></h2>{h.members.map(p=><div key={p.id} className="flex items-center justify-between py-1"><span>{p.name} · {p.age} · {p.sex} · <span className="badge">{completed(p)?'Completed':store.assessments.some(a=>a.beneficiaryId===p.id)?'Draft available':'Not started'}</span></span><Button size="sm" variant="outline" onClick={()=>selectPerson(p)}>Select <ArrowRight/></Button></div>)}</div>)}</div>}{!grouped&&<div className="table-wrap"><table className="data-table"><thead><tr><th>Beneficiary</th><th>Age / Sex</th><th>House / Family</th><th>Status</th><th/></tr></thead><tbody>{people.map(p=><tr key={p.id}><td><div className="person-cell"><div className="avatar">{p.name[0]}</div><span className="font-medium">{p.name}</span></div></td><td>{p.age} · {p.sex}</td><td>{p.house} / {p.family}</td><td><span className="badge">{completed(p)?'Completed':store.assessments.some(a=>a.beneficiaryId===p.id)?'Draft available':'Not started'}</span></td><td>{completed(p)?<Button variant="outline" onClick={()=>{const a=store.assessments.find(a=>a.beneficiaryId===p.id&&a.completed);if(a){setSelected(p);setAssessmentId(a.id);setPhase('review');setFinalConfirmed(false);}}}>View assessment</Button>:<Button variant="outline" onClick={()=>selectPerson(p)}>Select <ArrowRight/></Button>}</td></tr>)}</tbody></table>{!people.length&&<div className="empty">No matching beneficiaries. Search all categories before registering a new person.</div>}</div>}{grouped&&!people.length&&<div className="empty">No matching beneficiaries.</div>}<div className="notice">Prototype scoring threshold: 4+. Not an official government standard or a diagnosis. Only synthetic beneficiary data.</div></>}
- {selected&&['confirm','consent'].includes(phase)&&<div className="panel"><div className="steps"><span className="current">1. Select & confirm</span><span>2. Consent</span><span>3. Interview</span><span>4. Review</span></div><h2>{phase==='confirm'?'Confirm beneficiary & respondent':'Obtain informed consent'}</h2><div className="notice success"><strong>{selected.name}</strong> · {selected.age} years · {selected.sex}<br/>House {selected.house} · Family {selected.family}</div>{phase==='confirm'?<><div className="max-w-md"><label htmlFor="respondent">Who is answering for this beneficiary?</label><select id="respondent" value={respondent} onChange={e=>setRespondent(e.target.value)}>{respondents.map(r=><option key={r}>{r}</option>)}</select></div><VoiceInput title="Identify the respondent" subtitle="ಉತ್ತರಿಸುವ ವ್ಯಕ್ತಿಯನ್ನು ಗುರುತಿಸಿ" onProcess={s=>{const found=respondents.find(r=>s.toLowerCase().includes(r.toLowerCase()));if(found)setRespondent(found);else notify('Relationship not captured. Select the person answering manually.');}}/><div className="actions"><Button onClick={()=>setPhase('consent')}>Confirm beneficiary <ArrowRight/></Button></div></>:<><p className="subheading">Explain that this prototype stores a health screening record and dictated text. Participation is voluntary. No audio is recorded by this application.</p><label className="choice mt-5"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>The beneficiary agrees to the assessment and documentation.</label><div className="actions"><Button variant="outline" onClick={()=>setPhase('confirm')}>Back</Button><Button disabled={!consent} onClick={start}><ShieldCheck/>Start interview</Button></div></>}</div>}
- {selected&&assessment&&['interview','review'].includes(phase)&&<><div className="steps"><span>1. Beneficiary confirmed</span><span>2. Consent obtained</span><span className={phase==='interview'?'current':''}>3. Interview</span><span className={phase==='review'?'current':''}>4. Review</span></div><div className="flex justify-between mb-5"><div><h2 className="text-lg font-semibold">{selected.name}</h2><p className="subheading">{selected.age} years · {selected.sex} · Respondent: {assessment.respondent}</p></div><span className="badge"><ShieldCheck size={12}/>Consent recorded</span></div>{phase==='interview'&&<VoiceInput title="Capture the conversation" subtitle="ಸಂಭಾಷಣೆಯನ್ನು ದಾಖಲಿಸಿ" busy={busy} onProcess={s=>void process(s)} placeholder="e.g. She uses tobacco sometimes. No daily alcohol. No family history."/>}<div className="interview-layout"><div><div className="tabs">{['A','B','C','D','Additional','Referral'].map(s=><Button key={s} variant={section===s?'default':'outline'} onClick={()=>setSection(s)}>{s.length===1?`Part ${s}`:s}</Button>)}</div><div className="panel"><h2>{section==='A'?'Part A · Prototype risk factors':section==='B'?'Part B · Symptoms':section==='C'?'Part C · Environmental exposure':section==='D'?'Part D · PHQ-2':section==='Referral'?'Referral information':'Additional information'}</h2>{section==='D'&&<p className="notice">Over the last two weeks, how often have you been bothered by the following problems?</p>}{section==='B'&&<p className="notice">Customised prototype symptom fields — pending validation against the applicable CBAC form.</p>}{fields.filter(f=>f.section===section&&applicable(f,selected,answers)).map(f=>{const a=answers[f.id];return <div className="field-row" key={f.id}><label htmlFor={f.id}>{text(f.label,f.kn)}{f.id==='waist'&&<small className="block text-muted-foreground">Manual measurement only</small>}</label><div>{f.multiple?<div className="choice-group">{f.options?.map(o=><label className="choice" key={o}><input type="checkbox" checked={a?.value.split('|').includes(o)??false} onChange={()=>setAnswer(f.id,exclusiveSelection(a?.value??'',o),'Unreviewed')}/>{o}</label>)}</div>:f.options?<select id={f.id} value={a?.value??''} onChange={e=>setAnswer(f.id,e.target.value,'Unreviewed')}><option value="">Not answered</option>{f.options.map(o=><option key={o}>{o}</option>)}</select>:<input id={f.id} aria-label={f.label} type={f.number?'number':f.id==='referralDate'?'date':'text'} value={a?.value??''} onChange={e=>setAnswer(f.id,e.target.value,'Unreviewed')}/>}</div><select aria-label={`${f.label} capture status`} value={a?.capture??'Not asked'} onChange={e=>change(x=>({...x,answers:{...x.answers,[f.id]:{value:e.target.value==='Answered'?(a?.value??''):'',capture:e.target.value,review:'Unreviewed'}}}))}>{captureStatuses.filter(s=>s!=='Not applicable'||f.id==='menopause'||f.id==='period'||f.id==='intercourse').map(s=><option key={s}>{s}</option>)}</select><Button size="sm" variant={a?.review==='Confirmed'?'secondary':'outline'} disabled={!a?.value||a.value==='UNCERTAIN'} onClick={()=>setAnswer(f.id,a?.value??'','Confirmed')}><Check/>{a?.review==='Confirmed'?'Confirmed':'Confirm'}</Button>{a?.review==='Needs confirmation'&&<span className="badge warning">Changed / unclear — review</span>}</div>;})}</div>{assessment.transcripts.length>0&&<details className="panel"><summary>Interview transcript · {assessment.transcripts.length} segments</summary>{assessment.transcripts.map((s,i)=><p key={i} className="narration-segment">{s}</p>)}</details>}</div><aside className="summary-side"><h3>Screening summary</h3><div className="score">{score?.score}<small> / 11</small></div><span className={`badge ${score&&score.score>=4?'warning':''}`}>{score?.complete?(score.score>=4?'Prototype high-risk':'Below prototype threshold'):'Partial score · incomplete'}</span><p className="summary-line">Prototype Part A, not a diagnosis. Waist scoring is unvalidated for sex “Other”.</p>{Object.entries(score?.factors??{}).map(([key,value])=><div key={key} className="summary-line flex justify-between"><span className="capitalize">{key}</span><strong>{value}</strong></div>)}<h3 className="mt-5">PHQ-2</h3><p className="summary-line">{phqScore(answers)===null?'Not yet complete':`${phqScore(answers)} / 6 · Screening only`}</p><h3 className="mt-5">Positive findings</h3>{fields.filter(f=>answers[f.id]?.value==='Yes').map(f=><p className="summary-line" key={f.id}>{f.label}</p>)}<h3 className="mt-5">Review remaining</h3><p className="summary-line">{missing.length} answers missing or unconfirmed</p><h3 className="mt-5">Recommendations</h3>{recommendations(answers).map(r=><p className="summary-line" key={r}>{r}</p>)}<p className="summary-line">Referral: {answers['referred']?.value??'Not answered'}</p></aside></div>{phase==='review'&&<div className="panel"><h2>Final assessment review</h2><p className="subheading">Review all sections above. Missing answers remain missing, never “No”.</p>{missing.length>0&&<div className="notice">Still needed: {missing.map(f=>f.label).join(', ')}.</div>}<label className="choice"><input type="checkbox" checked={finalConfirmed} onChange={e=>setFinalConfirmed(e.target.checked)}/>I have reviewed every applicable answer and confirm this assessment.</label></div>}<div className="actions"><Button variant="outline" onClick={()=>void save(false)}><Save/>Save incomplete draft</Button>{phase==='interview'?<Button onClick={()=>{setFinalConfirmed(false);setPhase('review');}}>Review assessment <ArrowRight/></Button>:<Button disabled={missing.length>0||!finalConfirmed} onClick={()=>void save(true)}><Check/>Confirm & complete assessment</Button>}</div></>}
- {registration&&<div className="modal-backdrop"><div className="modal max-w-2xl"><div className="flex justify-between"><h2>{preview?'Review new beneficiary':'New beneficiary'}</h2><Button variant="ghost" size="icon" aria-label="Close registration" onClick={()=>setRegistration(false)}><X/></Button></div><p>Search all records before saving. House and family numbers group relatives without merging people.</p><div className="form-grid">{[{id:'name',label:'Beneficiary name'},{id:'age',label:'Age'},{id:'sex',label:'Sex'},{id:'house',label:'House number'},{id:'family',label:'Family number'},{id:'mobile',label:'Mobile number'}].map(f=><div key={f.id}><label htmlFor={`new-${f.id}`}>{f.label}</label>{f.id==='sex'?<select id={`new-${f.id}`} value={form.sex} disabled={preview} onChange={e=>setForm({...form,sex:e.target.value})}><option>Female</option><option>Male</option><option>Other</option></select>:<input id={`new-${f.id}`} type={f.id==='age'?'number':'text'} value={form[f.id as keyof typeof form]} disabled={preview} onChange={e=>setForm({...form,[f.id]:f.id==='age'?Number(e.target.value):e.target.value})}/>}</div>)}</div>{!preview&&<p className="text-xs mt-3 text-muted-foreground">Each field accepts external WISPR Flow dictation.</p>}{preview&&duplicates(store.people,form).length>0&&<div className="notice"><strong>Possible matches:</strong>{duplicates(store.people,form).map(p=><div key={p.id}>{p.name} · {p.age} · House {p.house} / {p.family} <Button size="sm" variant="link" onClick={()=>{setRegistration(false);selectPerson(p);}}>Select existing</Button></div>)}<label className="choice mt-3"><input type="checkbox" checked={duplicateOk} onChange={e=>setDuplicateOk(e.target.checked)}/>I confirm this is a different beneficiary.</label></div>}<div className="actions">{preview&&<Button variant="outline" onClick={()=>setPreview(false)}>Edit</Button>}<Button onClick={create}>{preview?'Confirm & save beneficiary':'Preview beneficiary'}<ArrowRight/></Button></div></div></div>}
- </AshaShell>;}
+
+export const Route = createFileRoute('/cbac')({ head: () => ({ meta: [{ title: 'CBAC Assessment — ASHA VoiceFlow' }, { name: 'description', content: 'Voice-first CBAC assessment: beneficiary details, insurance, existing symptoms and Part A risk score.' }, { property: 'og:title', content: 'CBAC Assessment — ASHA VoiceFlow' }, { property: 'og:description', content: 'Kannada-first, voice-assisted CBAC assessment with review before saving.' }, { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary_large_image' }] }), component: Cbac });
+
+const START = /\b(cbac\s*start|start\s*cbac)\b|ಸಿಬಿಎಸಿ\s*ಪ್ರಾರಂಭ/i;
+type SaveResult = { record: CbacRecord; cloud: 'skipped' | 'saved' | 'failed'; error?: string };
+
+function Cbac() {
+  const { store, update, persist, cloudSave, userId, notify, text } = useAsha();
+  const [view, setView] = useState<'form' | 'summary'>('form');
+  const [busy, setBusy] = useState(false);
+  const [notes, setNotes] = useState<string[]>([]);
+  const [saved, setSaved] = useState<SaveResult | null>(null);
+  const [viewing, setViewing] = useState<CbacRecord | null>(null);
+  const [saveError, setSaveError] = useState('');
+  const extract = useServerFn(extractText);
+  const draft = store.draft;
+  const edit = (k: string, v: string) => update(s => s.draft ? { ...s, draft: setValue(s.draft, k, v) } : s);
+  const confirmFlag = (k: string) => update(s => s.draft ? { ...s, draft: { ...s.draft, flags: s.draft.flags.filter(x => x !== k) } } : s);
+  const start = () => { setSaved(null); setViewing(null); setView('form'); update(s => ({ ...s, draft: s.draft ?? newRecord() })); };
+
+  const process = async (input: string) => {
+    const rest = input.replace(START, '').trim();
+    if (!draft && !START.test(input) && !rest) return;
+    if (!draft) start();
+    if (!rest) { notify('CBAC assessment started. Dictate the beneficiary details and answers.'); return; }
+    setBusy(true);
+    let ex: Extraction;
+    try {
+      if (userId) {
+        const res = await extract({ data: { text: rest, kind: 'cbac' } });
+        if (res.error) { notify(`${res.error} Local demonstration extraction was used instead.`); ex = demoExtract(rest); } else ex = fromAi(res.values);
+      } else ex = demoExtract(rest);
+    } catch { notify('Live AI could not be reached. Local demonstration extraction was used instead.'); ex = demoExtract(rest); }
+    setBusy(false);
+    update(s => ({ ...s, draft: applyExtraction(s.draft ?? newRecord(), ex, rest) }));
+    setNotes(ex.notes); setView('form');
+    const n = Object.keys(ex.values).length;
+    notify(n || ex.uncertain.length ? `Filled ${n} field${n === 1 ? '' : 's'}${ex.uncertain.length ? `; ${ex.uncertain.length} need confirmation` : ''}. Please review each answer.` : 'No answers were recognised. Try rephrasing, or enter them manually.');
+  };
+
+  const saveDraft = async () => { const r = await persist(store); notify(!r.local ? 'Draft could not be saved on this device.' : r.cloud === 'failed' ? `Draft kept on this device; Cloud save failed: ${r.error ?? 'unknown error'}` : r.cloud === 'saved' ? 'Draft saved to Cloud and this device.' : 'Draft saved on this device.'); };
+  const discard = () => { if (window.confirm('Discard this unsaved CBAC draft?')) { update(s => ({ ...s, draft: null })); setView('form'); setNotes([]); } };
+  const confirmSave = async () => {
+    if (!draft || !canSave(draft)) return;
+    setBusy(true); setSaveError('');
+    const now = new Date(); const record: CbacRecord = { ...draft, status: 'saved', recordId: makeRecordId(now), savedAt: now.toISOString(), updated: now.toISOString() };
+    const prev = store; const r = await persist({ ...store, draft: null, assessments: [record, ...store.assessments] });
+    setBusy(false);
+    if (!r.local && r.cloud !== 'saved') { update(() => prev); setSaveError('Saving failed: this device could not store the assessment and it was not saved to Cloud. Nothing was saved; your answers are still here. Please retry.'); return; }
+    setSaved({ record, cloud: r.cloud, error: r.error }); setView('form'); setNotes([]);
+  };
+
+  return <AshaShell title={text('CBAC Assessment', 'ಸಿಬಿಎಸಿ ಮೌಲ್ಯಮಾಪನ')}>
+    <div className="heading-row"><div><div className="eyebrow">COMMUNITY BASED ASSESSMENT CHECKLIST</div><h1 className="page-heading">{text('CBAC Assessment', 'ಸಿಬಿಎಸಿ ಮೌಲ್ಯಮಾಪನ')}</h1><p className="subheading">Beneficiary details → Health insurance → Existing symptoms → Part A → Summary → Confirm and save</p></div></div>
+
+    {saved ? <SavedView result={saved} onRetry={async () => { const ok = await cloudSave(); if (ok) setSaved({ ...saved, cloud: 'saved', error: undefined }); }} onNew={start} />
+    : viewing ? <div><Button variant="ghost" onClick={() => setViewing(null)}><ArrowLeft /> Back</Button><div className="panel"><h2>Saved assessment {viewing.recordId}</h2><p className="summary-line">Saved {viewing.savedAt ? new Date(viewing.savedAt).toLocaleString() : ''}</p><Summary rec={viewing} /></div></div>
+    : !draft ? <>
+      <VoiceInput title='Say "CBAC Start" to begin.' subtitle='"CBAC Start" ಎಂದು ಹೇಳಿ.' placeholder='Say "CBAC Start", optionally followed by the beneficiary details…' onProcess={process} busy={busy} />
+      <div className="panel flex items-center justify-between gap-4"><div><h2 className="!mb-1">New CBAC assessment</h2><p className="subheading">Dictate naturally; you can correct every field before saving.</p></div><Button size="lg" onClick={start}><ClipboardList /> Start CBAC Assessment</Button></div>
+      <SavedList records={store.assessments} onView={setViewing} />
+    </>
+    : view === 'summary' ? <div className="panel">
+      <h2>Assessment summary</h2>
+      <Summary rec={draft} />
+      {saveError && <div role="alert" className="notice">{saveError}</div>}
+      <div className="confirm-box">
+        <p className="font-semibold">Are you sure you want to confirm and save this CBAC assessment?</p>
+        {!canSave(draft) && <p className="summary-line">Resolve the required items under Review status before saving.</p>}
+        <div className="actions"><Button variant="outline" onClick={() => setView('form')}><ArrowLeft /> Edit Information</Button><Button disabled={busy || !canSave(draft)} onClick={() => void confirmSave()}><Check /> {busy ? 'Saving…' : 'Confirm and Save Assessment'}</Button></div>
+      </div>
+    </div>
+    : <>
+      <VoiceInput title="Dictate the assessment" subtitle="ಮೌಲ್ಯಮಾಪನವನ್ನು ಹೇಳಿ" placeholder='e.g. "Beneficiary Lakshmi, 45 years, female, phone 9876543210. Government scheme Ayushman Bharat. Tobacco sometimes, no daily alcohol…"' onProcess={process} busy={busy} />
+      {notes.map(n => <div key={n} className="notice">{n}</div>)}
+      <Attention rec={draft} />
+      <Form rec={draft} edit={edit} confirmFlag={confirmFlag} />
+      <div className="actions"><Button variant="ghost" onClick={discard}><Trash2 /> Discard draft</Button><Button variant="outline" onClick={() => void saveDraft()}><Save /> Save draft</Button><Button onClick={() => { setSaveError(''); setView('summary'); }}>Review summary <Eye /></Button></div>
+    </>}
+  </AshaShell>;
+}
+
+function Attention({ rec }: { rec: CbacRecord }) {
+  const list = issues(rec).filter(i => i.blocking);
+  if (!list.length) return <div className="notice success flex gap-2"><ShieldCheck size={16} /> All required answers are captured. Review the summary next.</div>;
+  return <div className="panel attention" aria-label="Questions to clarify"><h2 className="flex items-center gap-2"><AlertTriangle size={18} /> Still needed ({list.length})</h2><ul>{list.map((i, n) => <li key={`${i.key}-${n}`}>{i.question}</li>)}</ul></div>;
+}
+
+function Field({ id, rec, children, confirmFlag }: { id: string; rec: CbacRecord; children: ReactNode; confirmFlag: (k: string) => void }) {
+  const flagged = rec.flags.includes(id); const has = Boolean(rec.values[id]);
+  return <div className={flagged ? 'field flagged' : 'field'}><div className="flex items-center justify-between gap-2"><label htmlFor={`f-${id}`}>{labels[id]}</label>{flagged && <span className="flex items-center gap-2"><span className="badge warning">Needs confirmation</span>{has && <Button size="sm" variant="outline" onClick={() => confirmFlag(id)}>Confirm</Button>}</span>}</div>{children}</div>;
+}
+function Select({ id, rec, options, edit }: { id: string; rec: CbacRecord; options: string[]; edit: (k: string, v: string) => void }) {
+  return <select id={`f-${id}`} value={rec.values[id] ?? ''} onChange={e => edit(id, e.target.value)}><option value="">Not answered</option>{options.map(o => <option key={o}>{o}</option>)}</select>;
+}
+
+function Form({ rec, edit, confirmFlag }: { rec: CbacRecord; edit: (k: string, v: string) => void; confirmFlag: (k: string) => void }) {
+  const v = rec.values; const { text } = useAsha(); const risk = riskScore(v);
+  const input = (id: string, mode: 'text' | 'numeric' | 'tel' = 'text') => <input id={`f-${id}`} inputMode={mode} value={v[id] ?? ''} onChange={e => edit(id, e.target.value)} />;
+  return <>
+    <section className="panel"><h2>1. {text('Beneficiary details', 'ಫಲಾನುಭವಿ ವಿವರಗಳು')}</h2><div className="form-grid">
+      <Field id="name" rec={rec} confirmFlag={confirmFlag}>{input('name')}</Field>
+      <Field id="age" rec={rec} confirmFlag={confirmFlag}>{input('age', 'numeric')}</Field>
+      <Field id="sex" rec={rec} confirmFlag={confirmFlag}><Select id="sex" rec={rec} options={sexOptions} edit={edit} /></Field>
+      <Field id="phone" rec={rec} confirmFlag={confirmFlag}>{input('phone', 'tel')}</Field>
+    </div></section>
+    <section className="panel"><h2>2. {text('Health insurance', 'ಆರೋಗ್ಯ ವಿಮೆ')}</h2>
+      <Field id="insurance" rec={rec} confirmFlag={confirmFlag}><div className="choice-group" role="radiogroup" aria-label="Health insurance">{insuranceOptions.map(o => <label key={o} className="choice"><input type="radio" name="insurance" checked={v['insurance'] === o} onChange={() => edit('insurance', o)} />{o}</label>)}</div></Field>
+      {(v['insurance'] === 'Private Scheme' || v['insurance'] === 'Government Scheme') && <div className="mt-4"><Field id="scheme" rec={rec} confirmFlag={confirmFlag}>{input('scheme')}</Field></div>}
+    </section>
+    <section className="panel"><h2>3. {text('Existing symptoms', 'ಈಗಿರುವ ಲಕ್ಷಣಗಳು')}</h2>
+      <p className="summary-line">Unmentioned symptoms stay “Not Answered”; they are never assumed to be absent. No score is calculated here.{v['sex'] !== 'Female' && ' Women-specific symptoms appear when sex is Female.'}</p>
+      {applicableSymptoms(v).map(s => { const st = symptomValue(v, s.id); return <div key={s.id} className="symptom-row"><div><div className="font-medium text-sm">{s.label}</div><div className="text-xs text-muted-foreground">{s.kn}</div></div><div className="choice-group" role="radiogroup" aria-label={s.label}>{symptomStates.map(o => <label key={o} className={`choice ${st === o ? 'picked' : ''}`}><input type="radio" name={`sym-${s.id}`} checked={st === o} onChange={() => edit(s.id, o)} />{o}</label>)}</div></div>; })}
+    </section>
+    <section className="panel"><h2>4. {text('CBAC Part A — risk assessment', 'ಸಿಬಿಎಸಿ ಭಾಗ ಎ — ಅಪಾಯ ಮೌಲ್ಯಮಾಪನ')}</h2><div className="interview-layout"><div className="form-grid">
+      <Field id="tobacco" rec={rec} confirmFlag={confirmFlag}><Select id="tobacco" rec={rec} options={tobaccoOptions} edit={edit} /></Field>
+      <Field id="alcohol" rec={rec} confirmFlag={confirmFlag}><Select id="alcohol" rec={rec} options={yesNo} edit={edit} /></Field>
+      <Field id="waist" rec={rec} confirmFlag={confirmFlag}>{input('waist', 'numeric')}<small className="text-xs text-muted-foreground">Measure with a tape. Never taken from narration.</small></Field>
+      <Field id="activity" rec={rec} confirmFlag={confirmFlag}>{input('activity', 'numeric')}</Field>
+      <Field id="history" rec={rec} confirmFlag={confirmFlag}><Select id="history" rec={rec} options={yesNo} edit={edit} /></Field>
+    </div><ScoreBox risk={risk} /></div></section>
+  </>;
+}
+
+const factorLabel: Record<string, string> = { age: 'Age', tobacco: 'Tobacco', alcohol: 'Daily alcohol', waist: 'Waist', activity: 'Physical activity', history: 'Family history' };
+function ScoreBox({ risk }: { risk: ReturnType<typeof riskScore> }) {
+  return <aside className="summary-side" aria-label="Part A score"><h3>Part A score</h3><div className="score" data-testid="part-a-score">{risk.score}<small> / {risk.max}</small></div>{!risk.complete && <span className="badge warning">Incomplete — unanswered factors not scored</span>}{Object.entries(risk.factors).map(([k, n]) => <div key={k} className="summary-line flex justify-between"><span>{factorLabel[k]}</span><span>{n === null ? '—' : n}</span></div>)}<p className="summary-line">Prototype scoring pending validation against official CBAC guidance. Not a diagnosis.</p></aside>;
+}
+
+function Row({ k, v }: { k: string; v: ReactNode }) { return <div className="summary-row"><span>{k}</span><span>{v || <em className="text-muted-foreground">Not answered</em>}</span></div>; }
+function Summary({ rec }: { rec: CbacRecord }) {
+  const v = rec.values; const risk = riskScore(v); const list = issues(rec); const syms = applicableSymptoms(v);
+  const by = (st: string) => syms.filter(s => symptomValue(v, s.id) === st).map(s => s.label);
+  return <div className="summary-grid">
+    <div><h3>Beneficiary details</h3><Row k="Name" v={v['name']} /><Row k="Age" v={v['age']} /><Row k="Sex" v={v['sex']} /><Row k="Phone number" v={v['phone']} /></div>
+    <div><h3>Health insurance</h3><Row k="Scheme status" v={v['insurance']} />{(v['insurance'] === 'Private Scheme' || v['insurance'] === 'Government Scheme') && <Row k="Scheme name" v={v['scheme']} />}</div>
+    <div><h3>Existing symptoms</h3><Row k="Reported (Yes)" v={by('Yes').join(', ') || 'None reported'} /><Row k="Confirmed No" v={by('No').join(', ') || '—'} /><Row k="Needs confirmation" v={by('Needs Confirmation').join(', ') || '—'} /><Row k="Not answered" v={by('Not Answered').join(', ') || '—'} /></div>
+    <div><h3>CBAC Part A</h3><Row k={`Age (${v['age'] || '—'})`} v={String(risk.factors['age'] ?? '—')} /><Row k={`Tobacco (${v['tobacco'] || '—'})`} v={String(risk.factors['tobacco'] ?? '—')} /><Row k={`Daily alcohol (${v['alcohol'] || '—'})`} v={String(risk.factors['alcohol'] ?? '—')} /><Row k={`Waist (${v['waist'] ? `${v['waist']} cm` : '—'})`} v={String(risk.factors['waist'] ?? '—')} /><Row k={`Activity (${v['activity'] ? `${v['activity']} min/week` : '—'})`} v={String(risk.factors['activity'] ?? '—')} /><Row k={`Family history (${v['history'] || '—'})`} v={String(risk.factors['history'] ?? '—')} /><div className="summary-row font-semibold"><span>Total</span><span data-testid="summary-total">{risk.score} / 11{risk.complete ? '' : ' (incomplete)'}</span></div><p className="summary-line">Prototype scoring pending validation against official CBAC guidance.</p></div>
+    {rec.status === 'draft' && <div className="col-span-full"><h3>Review status</h3>{list.length ? <ul className="review-list">{list.map((i, n) => <li key={`${i.key}-${n}`} className={i.blocking ? 'blocking' : ''}>{i.blocking ? 'Required: ' : 'Note: '}{i.question}</li>)}</ul> : <p className="summary-line">No missing or uncertain answers.</p>}</div>}
+  </div>;
+}
+
+function SavedView({ result, onRetry, onNew }: { result: SaveResult; onRetry: () => void; onNew: () => void }) {
+  const ok = result.cloud !== 'failed';
+  return <div className="panel">
+    {ok ? <div role="status" className="notice success text-base font-semibold flex items-center gap-2"><Check /> CBAC Assessment Successfully Saved.</div>
+      : <div role="alert" className="notice"><strong>Saved on this device only.</strong> Cloud save failed{result.error ? `: ${result.error}` : ''}. <Button size="sm" variant="outline" onClick={onRetry}>Retry Cloud save</Button></div>}
+    <p className="text-sm">Assessment record ID: <strong data-testid="record-id">{result.record.recordId}</strong></p>
+    <p className="summary-line">{result.cloud === 'saved' ? 'Saved privately to Cloud and on this device.' : result.cloud === 'skipped' ? 'Saved on this device (demo workspace). Sign in to also save privately to Cloud.' : 'Kept on this device until Cloud save succeeds.'}</p>
+    <Summary rec={result.record} />
+    <div className="actions"><Button asChild variant="outline"><Link to="/">Back to home</Link></Button><Button onClick={onNew}>Start new assessment</Button></div>
+  </div>;
+}
+
+function SavedList({ records, onView }: { records: CbacRecord[]; onView: (r: CbacRecord) => void }) {
+  return <section><div className="section-heading"><h2>Saved assessments</h2><small>{records.length} saved</small></div>
+    {records.length ? <div className="table-wrap"><table className="data-table"><thead><tr><th>Record ID</th><th>Beneficiary</th><th>Age / Sex</th><th>Part A</th><th>Saved</th><th /></tr></thead><tbody>{records.map(r => <tr key={r.id}><td>{r.recordId}</td><td>{r.values['name']}</td><td>{r.values['age']} · {r.values['sex']}</td><td>{riskScore(r.values).score} / 11</td><td>{r.savedAt ? new Date(r.savedAt).toLocaleDateString() : ''}</td><td><Button size="sm" variant="ghost" onClick={() => onView(r)}><Eye /> View</Button></td></tr>)}</tbody></table></div> : <div className="empty">No saved assessments yet.</div>}
+  </section>;
+}
