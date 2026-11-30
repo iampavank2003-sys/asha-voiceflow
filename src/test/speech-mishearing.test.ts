@@ -133,3 +133,21 @@ describe('Indian names and names said on their own', () => {
     expect(name('tobacco daily')).toBeUndefined();
   });
 });
+
+describe('health insurance scheme names', () => {
+  const ex = (t: string) => { const v = demoExtract(t).values; return [v['insurance'], v['scheme']]; };
+  it('keeps Ayushman Bharat however Chrome spells it, and sets Government', () => {
+    expect(ex('He has Ayushman Bharat government health insurance')).toEqual(['Government Scheme', 'Ayushman Bharat']);
+    expect(ex('he has aayushmaan bhaarat card')).toEqual(['Government Scheme', 'Ayushman Bharat']);
+    expect(ex('he has Ayushman card')).toEqual(['Government Scheme', 'Ayushman Bharat']);
+  });
+  it('recognises private insurers and sets Private', () => {
+    expect(ex('he has star health insurance')).toEqual(['Private Scheme', 'Star Health']);
+    expect(ex('he has HDFC Ergo policy')).toEqual(['Private Scheme', 'HDFC Ergo']);
+  });
+  it('takes any spoken name before "insurance" but never invents one', () => {
+    expect(ex('She has Sampoorna health insurance, a government scheme')).toEqual(['Government Scheme', 'Sampoorna']);
+    expect(ex('She has government health insurance')).toEqual(['Government Scheme', undefined]);
+    expect(ex('He has no health insurance')).toEqual(['No Scheme', undefined]);
+  });
+});
