@@ -1,0 +1,6 @@
+services:
+  asha-voiceflow:
+    build: .
+    ports:
+      - "3000:8080"   # open http://localhost:3000
+    # No environment variables are required. Optional cloud/AI keys are listed in .env.example.
