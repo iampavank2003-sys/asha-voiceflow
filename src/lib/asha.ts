@@ -368,6 +368,16 @@ export function guessName(text: string): string | undefined {
   }
   return undefined;
 }
+// Private health insurers commonly named in India; hearing one means a private scheme.
+const INSURERS = /\b(?:star health|hdfc ergo|icici lombard|niva bupa|max bupa|care health|religare|lic|bajaj allianz|new india assurance|united india|oriental insurance|national insurance|aditya birla|tata aig|sbi general|manipal cigna|reliance general|iffco tokio|cholamandalam)\b/i;
+const GENERIC_SCHEME_WORD = /^(?:government|govt|private|health|medical|the|a|an|his|her|their|some|any|no|state|central|public|insurance|scheme|card|policy|has|have|with|under|uses|got|and|or|he|she|they|also|family)$/i;
+// "He has Star Health insurance" -> "Star Health": the words just before "insurance / scheme / card / policy", minus generic words.
+export function schemeBeforeInsurance(text: string): string | undefined {
+  const m = text.match(/\b(?:has|have|with|under|uses|got|holds)\s+((?:[A-Za-z][\w&.'-]*\s+){1,4}?)(?:health\s+|medical\s+)?(?:insurance|scheme|card|policy)\b/i);
+  if (!m?.[1]) return undefined;
+  const words = m[1].trim().split(/\s+/).filter(w => !GENERIC_SCHEME_WORD.test(w));
+  return words.length ? words.map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') : undefined;
+}
 export function demoExtract(text: string): Extraction {
   const values: Record<string, string> = {}; const uncertain: string[] = []; const notes: string[] = [];
   const t = speechNormalise(numberWordsToDigits(expandRepeats(text.toLowerCase()))); // spelled-out numbers become digits ("eighty six" -> 86)
@@ -395,10 +405,19 @@ export function demoExtract(text: string): Extraction {
   else if (ins.has('Not Sure')) values['insurance'] = 'Not Sure';
   else if (ins.has('No Scheme')) values['insurance'] = 'No Scheme';
   else if (insUnclear) uncertain.push('insurance');
-  const known = text.match(/ayush?ma+n\s*bhara?th?(?:\s+arogya\s+karnataka)?|pm-?jay|arogya karnataka|yeshasvini|\besi\b|\bcghs\b/i);
-  const named = text.match(/(?:scheme|card)\s+(?:name\s*(?:is|:)\s*|called\s+|named\s+)([A-Za-z][A-Za-z ]{1,40}?)(?=[,.;]|$)/i);
+  const AYUSH = /a*yush?m+a+n+(?:\s*bh?a+ra+th?)?(?:\s+(?:arogya\s+karnataka|pm-?jay))?/i;
+  const known = text.match(new RegExp(`${AYUSH.source}|pm-?jay|arogya karnataka|yeshasvini|\\besi\\b|\\bcghs\\b`, 'i'));
+  const insurer = text.match(INSURERS);
+  const named = text.match(/(?:scheme|card|policy)\s+(?:name\s*(?:is|:)\s*|called\s+|named\s+)([A-Za-z][A-Za-z ]{1,40}?)(?=[,.;]|$)/i);
   const namedOk = named?.[1] && !/^(?:not|unknown|none|no|n\/a|don|nil)\b/i.test(named[1].trim()) ? named[1].trim() : null;
-  if (known) values['scheme'] = known[0].replace(/ayush?ma+n\s*bhara?th?/i, 'ayushman bharat').replace(/\s+/g, ' ').replace(/\b\w/g, x => x.toUpperCase()); else if (namedOk) values['scheme'] = namedOk; // never invented
+  const spoken = schemeBeforeInsurance(text); // "Star Health insurance", "LIC health insurance"
+  const tidy = (s: string) => s.replace(/\s+/g, ' ').trim().replace(/\b\w/g, x => x.toUpperCase());
+  if (known) values['scheme'] = AYUSH.test(known[0]) ? tidy(known[0].replace(/a*yush?m+a+n+(?:\s*bh?a+ra+th?)?/i, 'ayushman bharat')) : tidy(known[0]);
+  else if (insurer) values['scheme'] = tidy(insurer[0]);
+  else if (namedOk) values['scheme'] = namedOk;
+  else if (spoken) values['scheme'] = spoken; // only names that were actually spoken; never invented
+  const typeFromName = !values['insurance'] && (known && AYUSH.test(known[0]) ? 'Government Scheme' : insurer ? 'Private Scheme' : undefined);
+  if (typeFromName) { values['insurance'] = typeFromName; const u = uncertain.indexOf('insurance'); if (u >= 0) uncertain.splice(u, 1); } // a named scheme tells the type
   // Part A
   const tob = segmentsFor(parts, 'tobacco').map(classifyTobacco);
   const tobHit = [...new Set(tob.filter((x): x is string => x !== null))];
