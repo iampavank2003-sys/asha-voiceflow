@@ -66,7 +66,7 @@ function Cbac() {
     {saved ? <SavedView result={saved} onRetry={async () => { const ok = await cloudSave(); if (ok) setSaved({ ...saved, cloud: 'saved', error: undefined }); }} onNew={start} />
     : viewing ? <div><Button variant="ghost" onClick={() => setViewing(null)}><ArrowLeft /> Back</Button><div className="panel"><h2>Saved assessment {viewing.recordId}</h2><p className="summary-line">Saved {viewing.savedAt ? new Date(viewing.savedAt).toLocaleString() : ''}</p><Summary rec={viewing} /></div></div>
     : !draft ? <>
-      <VoiceInput title='Tap the mic button ("Tap to speak") and describe the beneficiary.' subtitle='"CBAC Start" ಎಂದು ಹೇಳಿ.' placeholder='Example: Lakshmi, 45 years old, female. Phone 9876543210. She has government health insurance. Tobacco sometimes. No daily alcohol. Waist circumference is 86 centimeters. Physical activity is less than 150 minutes per week. Her mother has diabetes. She has had a cough for more than two weeks. Submit.' onProcess={process} busy={busy} />
+      <VoiceInput title='Tap the mic button ("Tap to speak") and describe the beneficiary.' subtitle='"CBAC Start" ಎಂದು ಹೇಳಿ.' placeholder='Example: Lakshmi, 45 years old, female. Phone 9876543210. She has Ayushman Bharat government health insurance. Tobacco sometimes. No daily alcohol. Waist circumference is 86 centimeters. Physical activity is less than 150 minutes per week. Her mother has diabetes. She has had a cough for more than two weeks. Submit.' onProcess={process} busy={busy} />
       <div className="panel flex items-center justify-between gap-4"><div><h2 className="!mb-1">New CBAC assessment</h2><p className="subheading">Dictate naturally; you can correct every field before saving.</p></div><Button size="lg" onClick={start}><ClipboardList /> Start CBAC Assessment</Button></div>
       <SavedList records={store.assessments} onView={setViewing} />
     </>
@@ -81,7 +81,7 @@ function Cbac() {
       </div>
     </div>
     : <>
-      <VoiceInput title='Tap the mic button ("Tap to speak") and describe the beneficiary.' subtitle="ಮೌಲ್ಯಮಾಪನವನ್ನು ಹೇಳಿ" placeholder='Example: Lakshmi, 45 years old, female. Phone 9876543210. She has government health insurance. Tobacco sometimes. No daily alcohol. Waist circumference is 86 centimeters. Physical activity is less than 150 minutes per week. Her mother has diabetes. She has had a cough for more than two weeks. Submit.' onProcess={process} busy={busy} />
+      <VoiceInput title='Tap the mic button ("Tap to speak") and describe the beneficiary.' subtitle="ಮೌಲ್ಯಮಾಪನವನ್ನು ಹೇಳಿ" placeholder='Example: Lakshmi, 45 years old, female. Phone 9876543210. She has Ayushman Bharat government health insurance. Tobacco sometimes. No daily alcohol. Waist circumference is 86 centimeters. Physical activity is less than 150 minutes per week. Her mother has diabetes. She has had a cough for more than two weeks. Submit.' onProcess={process} busy={busy} />
       {notes.map(n => <div key={n} className="notice">{n}</div>)}
       <Attention rec={draft} />
       <Form rec={draft} edit={edit} confirmFlag={confirmFlag} />
