@@ -6,12 +6,12 @@ import { Button } from '@/components/ui/button';
 import { AshaShell } from '@/components/asha-shell';
 import { VoiceInput } from '@/components/voice-input';
 import { useAsha } from '@/components/asha-provider';
-import { applicableSymptoms, applyExtraction, canSave, demoExtract, fromAi, insuranceOptions, issues, labels, makeRecordId, newRecord, riskScore, setValue, sexOptions, symptomStates, symptomValue, tobaccoOptions, yesNo, type CbacRecord, type Extraction } from '@/lib/asha';
+import { activityAnswer, activityOptions, applicableSymptoms, applyExtraction, canSave, demoExtract, fromAi, insuranceOptions, issues, labels, makeRecordId, mergeExtractions, newRecord, riskScore, setValue, sexOptions, symptomStates, symptomValue, tobaccoOptions, yesNo, type CbacRecord, type Extraction } from '@/lib/asha';
 import { extractText } from '@/lib/extraction.functions';
+import { START_COMMAND, stripWake } from '@/lib/voice-commands';
 
-export const Route = createFileRoute('/cbac')({ head: () => ({ meta: [{ title: 'CBAC Assessment — ASHA VoiceFlow' }, { name: 'description', content: 'Voice-first CBAC assessment: beneficiary details, insurance, existing symptoms and Part A risk score.' }, { property: 'og:title', content: 'CBAC Assessment — ASHA VoiceFlow' }, { property: 'og:description', content: 'Kannada-first, voice-assisted CBAC assessment with review before saving.' }, { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary_large_image' }] }), component: Cbac });
+export const Route = createFileRoute('/cbac')({ head: () => ({ meta: [{ title: 'CBAC Assessment — ASHA VoiceFlow' }, { name: 'description', content: 'Voice-first CBAC assessment: beneficiary details, insurance, existing symptoms and Part A risk score.' }, { property: 'og:title', content: 'CBAC Assessment — ASHA VoiceFlow' }, { property: 'og:description', content: 'Voice-first CBAC assessment with review before saving.' }, { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary_large_image' }] }), component: Cbac });
 
-const START = /\b(cbac\s*start|start\s*cbac)\b|ಸಿಬಿಎಸಿ\s*ಪ್ರಾರಂಭ/i;
 type SaveResult = { record: CbacRecord; cloud: "skipped" | "saved" | "failed"; error?: string | undefined };
 
 function Cbac() {
@@ -29,8 +29,8 @@ function Cbac() {
   const start = () => { setSaved(null); setViewing(null); setView('form'); update(s => ({ ...s, draft: s.draft ?? newRecord() })); };
 
   const process = async (input: string) => {
-    const rest = input.replace(START, '').trim();
-    if (!draft && !START.test(input) && !rest) return;
+    const rest = stripWake(input.replace(START_COMMAND, '')).trim();
+    if (!draft && !START_COMMAND.test(input) && !rest) return;
     if (!draft) start();
     if (!rest) { notify('CBAC assessment started. Dictate the beneficiary details and answers.'); return; }
     setBusy(true);
@@ -38,7 +38,7 @@ function Cbac() {
     try {
       if (userId) {
         const res = await extract({ data: { text: rest, kind: 'cbac' } });
-        if (res.error) { notify(`${res.error} Local demonstration extraction was used instead.`); ex = demoExtract(rest); } else ex = fromAi(res.values);
+        if (res.error) { notify(`${res.error} Local demonstration extraction was used instead.`); ex = demoExtract(rest); } else ex = mergeExtractions(fromAi(res.values), demoExtract(rest), rest); // explicit deterministic wording may correct the AI; uncertainty is kept
       } else ex = demoExtract(rest);
     } catch { notify('Live AI could not be reached. Local demonstration extraction was used instead.'); ex = demoExtract(rest); }
     setBusy(false);
@@ -66,7 +66,7 @@ function Cbac() {
     {saved ? <SavedView result={saved} onRetry={async () => { const ok = await cloudSave(); if (ok) setSaved({ ...saved, cloud: 'saved', error: undefined }); }} onNew={start} />
     : viewing ? <div><Button variant="ghost" onClick={() => setViewing(null)}><ArrowLeft /> Back</Button><div className="panel"><h2>Saved assessment {viewing.recordId}</h2><p className="summary-line">Saved {viewing.savedAt ? new Date(viewing.savedAt).toLocaleString() : ''}</p><Summary rec={viewing} /></div></div>
     : !draft ? <>
-      <VoiceInput title='Say "CBAC Start" to begin.' subtitle='"CBAC Start" ಎಂದು ಹೇಳಿ.' placeholder='Say "CBAC Start", optionally followed by the beneficiary details…' onProcess={process} busy={busy} />
+      <VoiceInput title='Tap the mic button ("Tap to speak") and describe the beneficiary.' subtitle='"CBAC Start" ಎಂದು ಹೇಳಿ.' placeholder='Example: Lakshmi, 45 years old, female. Phone 9876543210. She has government health insurance. Tobacco sometimes. No daily alcohol. Waist circumference is 86 centimeters. Physical activity is less than 150 minutes per week. Her mother has diabetes. She has had a cough for more than two weeks. Submit.' onProcess={process} busy={busy} />
       <div className="panel flex items-center justify-between gap-4"><div><h2 className="!mb-1">New CBAC assessment</h2><p className="subheading">Dictate naturally; you can correct every field before saving.</p></div><Button size="lg" onClick={start}><ClipboardList /> Start CBAC Assessment</Button></div>
       <SavedList records={store.assessments} onView={setViewing} />
     </>
@@ -81,7 +81,7 @@ function Cbac() {
       </div>
     </div>
     : <>
-      <VoiceInput title="Dictate the assessment" subtitle="ಮೌಲ್ಯಮಾಪನವನ್ನು ಹೇಳಿ" placeholder='e.g. "Beneficiary Lakshmi, 45 years, female, phone 9876543210. Government scheme Ayushman Bharat. Tobacco sometimes, no daily alcohol…"' onProcess={process} busy={busy} />
+      <VoiceInput title='Tap the mic button ("Tap to speak") and describe the beneficiary.' subtitle="ಮೌಲ್ಯಮಾಪನವನ್ನು ಹೇಳಿ" placeholder='Example: Lakshmi, 45 years old, female. Phone 9876543210. She has government health insurance. Tobacco sometimes. No daily alcohol. Waist circumference is 86 centimeters. Physical activity is less than 150 minutes per week. Her mother has diabetes. She has had a cough for more than two weeks. Submit.' onProcess={process} busy={busy} />
       {notes.map(n => <div key={n} className="notice">{n}</div>)}
       <Attention rec={draft} />
       <Form rec={draft} edit={edit} confirmFlag={confirmFlag} />
@@ -100,8 +100,8 @@ function Field({ id, rec, children, confirmFlag }: { id: string; rec: CbacRecord
   const flagged = rec.flags.includes(id); const has = Boolean(rec.values[id]);
   return <div className={flagged ? 'field flagged' : 'field'}><div className="flex items-center justify-between gap-2"><label htmlFor={`f-${id}`}>{labels[id]}</label>{flagged && <span className="flex items-center gap-2"><span className="badge warning">Needs confirmation</span>{has && <Button size="sm" variant="outline" onClick={() => confirmFlag(id)}>Confirm</Button>}</span>}</div>{children}</div>;
 }
-function Select({ id, rec, options, edit }: { id: string; rec: CbacRecord; options: string[]; edit: (k: string, v: string) => void }) {
-  return <select id={`f-${id}`} value={rec.values[id] ?? ''} onChange={e => edit(id, e.target.value)}><option value="">Not answered</option>{options.map(o => <option key={o}>{o}</option>)}</select>;
+function Select({ id, rec, options, edit, value }: { id: string; rec: CbacRecord; options: string[]; edit: (k: string, v: string) => void; value?: string | undefined }) {
+  return <select id={`f-${id}`} value={value ?? rec.values[id] ?? ''} onChange={e => edit(id, e.target.value)}><option value="">Not answered</option>{options.map(o => <option key={o}>{o}</option>)}</select>;
 }
 
 function Form({ rec, edit, confirmFlag }: { rec: CbacRecord; edit: (k: string, v: string) => void; confirmFlag: (k: string) => void }) {
@@ -125,8 +125,8 @@ function Form({ rec, edit, confirmFlag }: { rec: CbacRecord; edit: (k: string, v
     <section className="panel"><h2>4. {text('CBAC Part A — risk assessment', 'ಸಿಬಿಎಸಿ ಭಾಗ ಎ — ಅಪಾಯ ಮೌಲ್ಯಮಾಪನ')}</h2><div className="interview-layout"><div className="form-grid">
       <Field id="tobacco" rec={rec} confirmFlag={confirmFlag}><Select id="tobacco" rec={rec} options={tobaccoOptions} edit={edit} /></Field>
       <Field id="alcohol" rec={rec} confirmFlag={confirmFlag}><Select id="alcohol" rec={rec} options={yesNo} edit={edit} /></Field>
-      <Field id="waist" rec={rec} confirmFlag={confirmFlag}>{input('waist', 'numeric')}<small className="text-xs text-muted-foreground">Measure with a tape. Never taken from narration.</small></Field>
-      <Field id="activity" rec={rec} confirmFlag={confirmFlag}>{input('activity', 'numeric')}</Field>
+      <Field id="waist" rec={rec} confirmFlag={confirmFlag}>{input('waist', 'numeric')}<small className="text-xs text-muted-foreground">Manual tape measurement (40–200 cm). Taken from narration only when explicitly stated; never estimated.</small></Field>
+      <Field id="activity" rec={rec} confirmFlag={confirmFlag}><Select id="activity" rec={rec} options={activityOptions} edit={edit} value={activityAnswer(v['activity'])} /><small className="text-xs text-muted-foreground">Yes (150 min/week or more) = 0 points. No (less than 150) = 1 point.</small></Field>
       <Field id="history" rec={rec} confirmFlag={confirmFlag}><Select id="history" rec={rec} options={yesNo} edit={edit} /></Field>
     </div><ScoreBox risk={risk} /></div></section>
   </>;
@@ -145,7 +145,7 @@ function Summary({ rec }: { rec: CbacRecord }) {
     <div><h3>Beneficiary details</h3><Row k="Name" v={v['name']} /><Row k="Age" v={v['age']} /><Row k="Sex" v={v['sex']} /><Row k="Phone number" v={v['phone']} /></div>
     <div><h3>Health insurance</h3><Row k="Scheme status" v={v['insurance']} />{(v['insurance'] === 'Private Scheme' || v['insurance'] === 'Government Scheme') && <Row k="Scheme name" v={v['scheme']} />}</div>
     <div><h3>Existing symptoms</h3><Row k="Reported (Yes)" v={by('Yes').join(', ') || 'None reported'} /><Row k="Confirmed No" v={by('No').join(', ') || '—'} /><Row k="Needs confirmation" v={by('Needs Confirmation').join(', ') || '—'} /><Row k="Not answered" v={by('Not Answered').join(', ') || '—'} /></div>
-    <div><h3>CBAC Part A</h3><Row k={`Age (${v['age'] || '—'})`} v={String(risk.factors['age'] ?? '—')} /><Row k={`Tobacco (${v['tobacco'] || '—'})`} v={String(risk.factors['tobacco'] ?? '—')} /><Row k={`Daily alcohol (${v['alcohol'] || '—'})`} v={String(risk.factors['alcohol'] ?? '—')} /><Row k={`Waist (${v['waist'] ? `${v['waist']} cm` : '—'})`} v={String(risk.factors['waist'] ?? '—')} /><Row k={`Activity (${v['activity'] ? `${v['activity']} min/week` : '—'})`} v={String(risk.factors['activity'] ?? '—')} /><Row k={`Family history (${v['history'] || '—'})`} v={String(risk.factors['history'] ?? '—')} /><div className="summary-row font-semibold"><span>Total</span><span data-testid="summary-total">{risk.score} / 11{risk.complete ? '' : ' (incomplete)'}</span></div><p className="summary-line">Prototype scoring pending validation against official CBAC guidance.</p></div>
+    <div><h3>CBAC Part A</h3><Row k={`Age (${v['age'] || '—'})`} v={String(risk.factors['age'] ?? '—')} /><Row k={`Tobacco (${v['tobacco'] || '—'})`} v={String(risk.factors['tobacco'] ?? '—')} /><Row k={`Daily alcohol (${v['alcohol'] || '—'})`} v={String(risk.factors['alcohol'] ?? '—')} /><Row k={`Waist (${v['waist'] ? `${v['waist']} cm` : '—'})`} v={String(risk.factors['waist'] ?? '—')} /><Row k={`Activity ≥150 min/week (${activityAnswer(v['activity']) || '—'})`} v={String(risk.factors['activity'] ?? '—')} /><Row k={`Family history (${v['history'] || '—'})`} v={String(risk.factors['history'] ?? '—')} /><div className="summary-row font-semibold"><span>Total</span><span data-testid="summary-total">{risk.score} / 11{risk.complete ? '' : ' (incomplete)'}</span></div><p className="summary-line">Prototype scoring pending validation against official CBAC guidance.</p></div>
     {rec.status === 'draft' && <div className="col-span-full"><h3>Review status</h3>{list.length ? <ul className="review-list">{list.map((i, n) => <li key={`${i.key}-${n}`} className={i.blocking ? 'blocking' : ''}>{i.blocking ? 'Required: ' : 'Note: '}{i.question}</li>)}</ul> : <p className="summary-line">No missing or uncertain answers.</p>}</div>}
   </div>;
 }
